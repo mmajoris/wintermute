@@ -20,9 +20,11 @@ function hasSessionToken(req: NextRequest): boolean {
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const publicHost = req.headers.get("x-molly-public-host") || req.headers.get("x-forwarded-host");
+  const publicOrigin = publicHost ? `https://${publicHost}` : req.nextUrl.origin;
 
   if (pathname === "/explorer" || pathname.startsWith("/explorer/")) {
-    return NextResponse.redirect(new URL("/live", req.url));
+    return NextResponse.redirect(new URL("/live", publicOrigin));
   }
 
   // Auth API routes — NextAuth handles its own security
@@ -88,13 +90,13 @@ export function middleware(req: NextRequest) {
   const isLoggedIn = hasSessionToken(req);
 
   if (!isPublicRoute && !isLoggedIn) {
-    const loginUrl = new URL("/login", req.url);
+    const loginUrl = new URL("/login", publicOrigin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
   if ((pathname === "/login" || pathname === "/") && isLoggedIn) {
-    return NextResponse.redirect(new URL("/live", req.url));
+    return NextResponse.redirect(new URL("/live", publicOrigin));
   }
 
   return NextResponse.next();
