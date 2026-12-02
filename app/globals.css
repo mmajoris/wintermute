@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --color-bg: #0a0a0a;
-  --color-surface: #171717;
-  --color-surface-2: #262626;
-  --color-surface-3: #404040;
-  --color-border: #404040;
-  --color-text: #fafafa;
-  --color-text-muted: #a3a3a3;
+  --color-bg: #030508;
+  --color-surface: #0b1018;
+  --color-surface-2: #141c28;
+  --color-surface-3: #283548;
+  --color-border: #2a3444;
+  --color-text: #f3f7fb;
+  --color-text-muted: #8b9bb0;
   --color-accent-blue: #3b82f6;
   --color-accent-purple: #a855f7;
   --color-accent-green: #22c55e;
@@ -23,6 +23,9 @@
   --color-peripheral: #eab308;
   --color-endocrine: #f59e0b;
   --color-organ: #ef4444;
+
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-serif: "Instrument Serif", Georgia, Cambria, "Times New Roman", serif;
 }
 
 html,
@@ -34,35 +37,114 @@ body {
   font-family:
     system-ui,
     -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "Segoe UI",
     sans-serif;
   overflow: hidden;
   height: 100vh;
   width: 100vw;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
   box-sizing: border-box;
 }
 
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.font-serif-thought {
+  font-family: var(--font-serif);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spatial Glass HUD surfaces */
+.wm-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 12, 20, 0.78) 0%,
+    rgba(4, 7, 13, 0.86) 100%
+  );
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.wm-glass-subtle {
+  background: rgba(5, 9, 16, 0.62);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Precision HUD range inputs */
+input[type="range"].wm-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].wm-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #e2f8ff;
+  border: 1.5px solid rgba(0, 212, 235, 0.9);
+  box-shadow: 0 0 8px rgba(0, 212, 235, 0.65);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="range"].wm-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  box-shadow: 0 0 12px rgba(0, 212, 235, 0.95);
+}
+
+input[type="range"].wm-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #e2f8ff;
+  border: 1.5px solid rgba(0, 212, 235, 0.9);
+  box-shadow: 0 0 8px rgba(0, 212, 235, 0.65);
+}
+
+/* Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-surface);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-surface-3);
-  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-muted);
+  background: rgba(148, 163, 184, 0.38);
 }
 
 .hud-scrollbar::-webkit-scrollbar {
-  width: 2px;
+  width: 3px;
 }
 
 .hud-scrollbar::-webkit-scrollbar-track {
@@ -70,13 +152,13 @@ body {
 }
 
 .hud-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(0, 180, 220, 0.6);
-  border-radius: 2px;
+  background: rgba(0, 200, 220, 0.35);
+  border-radius: 999px;
 }
 
 .hud-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 180, 220, 0.9);
-  box-shadow: 0 0 6px rgba(0, 180, 220, 0.6);
+  background: rgba(0, 200, 220, 0.75);
+  box-shadow: 0 0 6px rgba(0, 200, 220, 0.5);
 }
 
 .hud-scrollbar::-webkit-scrollbar-corner {
@@ -85,7 +167,7 @@ body {
 
 .hud-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 180, 220, 0.6) transparent;
+  scrollbar-color: rgba(0, 200, 220, 0.35) transparent;
 }
 
 @keyframes hud-scanline-move {
@@ -95,4 +177,19 @@ body {
 
 .hud-scanline {
   animation: hud-scanline-move 8s linear infinite;
+}
+
+@keyframes wm-pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.wm-pulse-ring {
+  animation: wm-pulse-ring 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
 }
