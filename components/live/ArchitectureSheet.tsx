@@ -2,19 +2,19 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useLiveStore } from "@/lib/live-store";
+import { useViewportStore } from "@/lib/viewport-store";
 import { CATEGORY_COLORS } from "@/lib/constants";
+import { REGION_CENTERS } from "@/lib/collection-mapping";
 import { computationalModules } from "@/data/schema/modules";
 import { useHudColor } from "@/components/ui/hud-theme";
 import { HudSectionTitle } from "./BracketFrame";
 
 const BIO_TO_MODULE: Record<string, string> = {
-  "frontal-lobe": "executive-controller",
-  "prefrontal-cortex": "executive-controller",
-  "primary-motor-cortex": "action-dispatcher",
+  "left-hemisphere": "executive-controller",
+  "right-hemisphere": "sensory-integrator",
   "thalamus": "signal-router",
   "hippocampus": "memory-writer",
   "amygdala": "emotional-modulator",
-  "basal-ganglia": "action-gate",
   "caudate-nucleus": "action-gate",
   "putamen": "action-gate",
   "nucleus-accumbens": "reward-predictor",
@@ -29,8 +29,6 @@ const BIO_TO_MODULE: Record<string, string> = {
   "subiculum": "memory-retrieval",
   "auditory-cortex": "sensory-integrator",
   "cn-x": "autonomic-manager",
-  "left-hemisphere": "narrative-engine",
-  "right-hemisphere": "sensory-integrator",
   "corpus-callosum": "signal-router",
   "pituitary": "homeostatic-regulator",
   "ventricles": "body-state-monitor",
@@ -50,12 +48,21 @@ const LAYER_ORDER = [7, 6, 5, 4, 3, 2, 1];
 export default function ArchitectureSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const c = useHudColor();
   const { selectRegion, selectedRegionId } = useLiveStore();
+  const focusCameraOnPoint = useViewportStore((s) => s.focusCameraOnPoint);
 
   const highlightedModuleId = selectedRegionId ? BIO_TO_MODULE[selectedRegionId] ?? null : null;
 
   const handleModuleClick = (moduleId: string) => {
-    const bioId = Object.entries(BIO_TO_MODULE).find(([, m]) => m === moduleId)?.[0];
-    if (bioId) selectRegion(bioId);
+    const bioId =
+      moduleId === "narrative-engine" || moduleId === "action-dispatcher"
+        ? "left-hemisphere"
+        : Object.entries(BIO_TO_MODULE).find(([, m]) => m === moduleId)?.[0];
+    if (bioId) {
+      selectRegion(bioId);
+      if (REGION_CENTERS[bioId]) {
+        focusCameraOnPoint(REGION_CENTERS[bioId], 17);
+      }
+    }
   };
 
   return (
@@ -65,16 +72,16 @@ export default function ArchitectureSheet({ open, onClose }: { open: boolean; on
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
-          transition={{ type: "spring", stiffness: 350, damping: 38 }}
-          className="absolute bottom-0 left-0 right-0 z-40 pointer-events-auto"
-          style={{ height: "45vh", maxHeight: 420 }}
+          transition={{ type: "spring", stiffness: 360, damping: 38 }}
+          className="fixed bottom-0 left-3.5 right-3.5 z-40 pointer-events-auto"
+          style={{ height: "46vh", maxHeight: 430 }}
         >
           <div
-            className="h-full flex flex-col overflow-hidden"
+            className="h-full flex flex-col overflow-hidden wm-glass rounded-t-2xl"
             style={{
-              background: "rgba(2, 4, 8, 0.95)",
-              backdropFilter: "blur(16px)",
-              borderTop: `1px solid ${c(0.15)}`,
+              borderTop: `1px solid ${c(0.28)}`,
+              borderLeft: `1px solid ${c(0.18)}`,
+              borderRight: `1px solid ${c(0.18)}`,
             }}
           >
             {/* Header */}

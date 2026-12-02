@@ -1,12 +1,17 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
-import { Suspense } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import * as THREE from "three";
 import { useLiveStore } from "@/lib/live-store";
+import {
+  useViewportStore,
+  HUD_THEME_PRESETS,
+  CAMERA_PRESETS,
+  type CameraPreset,
+} from "@/lib/viewport-store";
+import { startMindSimulation, stopMindSimulation } from "@/lib/mind-simulator";
 import { LAYER_GROUPS } from "@/lib/brain-model-loader";
 import { NeuralBrainViewProvider } from "./NeuralBrain3DViewer";
 import NeuralBrain3DViewer from "./NeuralBrain3DViewer";
@@ -14,28 +19,34 @@ import NeuralEffects from "./NeuralEffects";
 import NeuralMicroActivity from "./NeuralMicroActivity";
 import NeuralPathways from "./NeuralPathways";
 import NeuralSparks from "./NeuralSparks";
+import NeuralAura from "./NeuralAura";
+import CameraRig from "./CameraRig";
+import HudRegionLabels from "./HudRegionLabels";
 import LiveTopBar from "./LiveTopBar";
 import LiveProcessPanel from "./LiveProcessPanel";
 import LiveLeftPanel from "./LiveLeftPanel";
 import AtlasDrawer from "./AtlasDrawer";
 import ArchitectureSheet from "./ArchitectureSheet";
 import LiveSearchOverlay from "./LiveSearchOverlay";
-import { BracketFrame } from "./BracketFrame";
-import { HudThemeProvider } from "@/components/ui/hud-theme";
+import ConsciousnessRibbon from "./ConsciousnessRibbon";
+import RegionInspectorCard, { HoverReadoutPill } from "./RegionInspectorCard";
+import SpatialControlDock, { type LayerKey } from "./SpatialControlDock";
+import { HudThemeProvider, useHudColor } from "@/components/ui/hud-theme";
 import { useEventStream } from "./useEventStream";
 
-const spinSpeedRef = { current: 0.08 };
+// Kept exported for backward compatibility if any external module imports it
 export const renderOptionsRef = { showShader: true, showWireframe: false };
 
 function RotatingBrain({ children }: { children?: React.ReactNode }) {
   const groupRef = useRef<THREE.Group>(null);
-  
+
   useFrame((_, delta) => {
-    if (groupRef.current) {
-      groupRef.current.rotation.y += delta * spinSpeedRef.current;
+    const { spinSpeed, spinPaused } = useViewportStore.getState();
+    if (groupRef.current && !spinPaused) {
+      groupRef.current.rotation.y += delta * spinSpeed;
     }
   });
-  
+
   return (
     <group ref={groupRef}>
       <NeuralBrain3DViewer />
@@ -44,212 +55,120 @@ function RotatingBrain({ children }: { children?: React.ReactNode }) {
   );
 }
 
-type LayerKey = keyof typeof LAYER_GROUPS;
+function ConnectionBanner() {
+  const c = useHudColor();
+  const connected = useLiveStore((s) => s.connected);
+  const connectionError = useLiveStore((s) => s.connectionError);
+  const simulationActive = useViewportStore((s) => s.simulationActive);
+  const setSimulationActive = useViewportStore((s) => s.setSimulationActive);
 
-const LAYER_TOGGLE_CONFIG: { key: LayerKey; label: string; color: string }[] = [
-  { key: "hemispheres", label: "Cortex", color: "#6366f1" },
-  { key: "cerebellum", label: "Cerebellum", color: "#8b5cf6" },
-  { key: "brainstem", label: "Brainstem", color: "#ec4899" },
-  { key: "limbic", label: "Limbic", color: "#f97316" },
-  { key: "deepStructures", label: "Deep", color: "#38bdf8" },
-  { key: "basalGanglia", label: "Basal Ganglia", color: "#fb923c" },
-  { key: "cranialNerves", label: "Nerves", color: "#22c55e" },
-];
+  if (connected || simulationActive) return null;
 
-function LayerToggles({
-  activeLayers,
-  onToggle,
-  onShowAll,
-}: {
-  activeLayers: Set<LayerKey>;
-  onToggle: (k: LayerKey) => void;
-  onShowAll: () => void;
-}) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.25, duration: 0.4 }}
+      exit={{ opacity: 0, y: -6 }}
+      className="pointer-events-auto wm-glass rounded-xl px-4 py-2.5 flex items-center gap-3.5 max-w-md"
+      style={{ border: `1px solid ${c(0.24)}` }}
     >
-      <BracketFrame variant="asymmetric" className="px-3 py-2">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-[10px] uppercase tracking-[0.12em] font-medium"
-            style={{ color: "rgba(0, 200, 220, 0.7)" }}>
-            Brain Layers
-          </span>
-          <button onClick={onShowAll}
-            className="ml-auto text-[9px] text-neutral-500 hover:text-neutral-300 transition-colors">
-            Show All
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {LAYER_TOGGLE_CONFIG.map(({ key, label, color }) => {
-            const active = activeLayers.has(key);
-            return (
-              <button key={key} onClick={() => onToggle(key)}
-                className="flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-medium transition-all"
-                style={{ background: active ? `${color}15` : "transparent", color: active ? color : "#525252" }}>
-                <span className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: active ? color : "#333" }} />
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </BracketFrame>
-    </motion.div>
-  );
-}
-
-function ControlBar({ brightness, onBrightnessChange }: { brightness: number; onBrightnessChange: (v: number) => void }) {
-  const [spinSpeed, setSpinSpeed] = useState(0.08);
-  const [showShader, setShowShader] = useState(true);
-  const [showWireframe, setShowWireframe] = useState(false);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.3, duration: 0.4 }}
-      className="w-full"
-    >
-      <BracketFrame variant="combo-b" className="overflow-hidden">
-        <div className="flex items-center gap-3 px-3 py-2">
-          <span className="text-[10px] uppercase tracking-[0.12em] font-medium"
-            style={{ color: "rgba(0, 200, 220, 0.7)" }}>
-            Controls
-          </span>
-
-          <div className="w-px h-3.5 bg-white/8" />
-
-          <span className="text-[9px] text-neutral-500 uppercase">Spin</span>
-          <input type="range" min="0" max="0.5" step="0.01" value={spinSpeed}
-            onChange={(e) => { const v = parseFloat(e.target.value); setSpinSpeed(v); spinSpeedRef.current = v; }}
-            className="w-20 h-0.5 appearance-none bg-neutral-700 rounded-full cursor-pointer accent-cyan-600"
-          />
-
-          <div className="w-px h-3.5 bg-white/8" />
-
-          <span className="text-[9px] text-neutral-500 uppercase">UI</span>
-          <input type="range" min="0.1" max="2.5" step="0.05" value={brightness}
-            onChange={(e) => onBrightnessChange(parseFloat(e.target.value))}
-            className="w-20 h-0.5 appearance-none bg-neutral-700 rounded-full cursor-pointer accent-cyan-600"
-          />
-          <span className="text-[9px] font-mono w-6" style={{ color: "rgba(0, 200, 220, 0.5)" }}>
-            {brightness.toFixed(1)}
-          </span>
-
-          <div className="w-px h-3.5 bg-white/8" />
-
-          <button onClick={() => { const n = !showShader; setShowShader(n); renderOptionsRef.showShader = n; }}
-            className="text-[10px] px-2 py-0.5 rounded transition-colors"
-            style={{
-              color: showShader ? "rgba(0, 200, 220, 0.9)" : "rgba(255,255,255,0.2)",
-              background: showShader ? "rgba(0, 200, 220, 0.08)" : "transparent",
-            }}>
-            Shader
-          </button>
-          <button onClick={() => { const n = !showWireframe; setShowWireframe(n); renderOptionsRef.showWireframe = n; }}
-            className="text-[10px] px-2 py-0.5 rounded transition-colors"
-            style={{
-              color: showWireframe ? "rgba(0, 200, 220, 0.9)" : "rgba(255,255,255,0.2)",
-              background: showWireframe ? "rgba(0, 200, 220, 0.08)" : "transparent",
-            }}>
-            Wire
-          </button>
-        </div>
-      </BracketFrame>
-    </motion.div>
-  );
-}
-
-function ConnectionHint() {
-  const { connected, connectionError } = useLiveStore();
-
-  if (connected) return null;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none"
-    >
-      <BracketFrame variant="detail-2" className="px-5 py-3 text-center">
-        <p className="text-xs text-neutral-400">
-          {connectionError
-            ? `Connection error: ${connectionError}`
-            : "Connecting to brain event stream..."}
+      <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+      <div className="min-w-0">
+        <p className="text-[11px] font-mono text-slate-200 truncate">
+          {connectionError ? "Event stream offline" : "Awaiting Molly's live event stream..."}
         </p>
-        <p className="text-[10px] text-neutral-600 mt-0.5">
-          Waiting for Molly to come online
+        <p className="text-[10px] text-slate-400">
+          Explore the full live interface with synthetic neural telemetry
         </p>
-      </BracketFrame>
+      </div>
+      <button
+        onClick={() => setSimulationActive(true)}
+        className="shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider font-medium transition-all hover:brightness-125"
+        style={{
+          color: "#f5f3ff",
+          background: "rgba(139, 92, 246, 0.28)",
+          border: "1px solid rgba(167, 139, 250, 0.5)",
+          boxShadow: "0 0 16px rgba(139, 92, 246, 0.25)",
+        }}
+      >
+        Simulate Mind
+      </button>
     </motion.div>
   );
 }
 
-function IsolateHideControls({
-  isolatedId,
-  isHidden,
-  onIsolate,
-  onHide,
-  onUnhide,
-  onClearIsolate,
-}: {
-  isolatedId: string | null;
-  isHidden: boolean;
-  onIsolate: () => void;
-  onHide: () => void;
-  onUnhide: () => void;
-  onClearIsolate: () => void;
-}) {
+function AmbientStageBackdrop({ r, g, b }: { r: number; g: number; b: number }) {
+  const thoughtLoopPulse = useLiveStore((s) => s.thoughtLoopPulse);
+  const emotionalState = useLiveStore((s) => s.emotionalState);
+  const valence = emotionalState?.valence ?? 0;
+
+  // Secondary subtle chromatic aura reacts to Molly's emotional valence
+  const secondary =
+    valence > 0.25
+      ? "rgba(52, 211, 153, 0.07)"
+      : valence < -0.25
+        ? "rgba(244, 63, 94, 0.08)"
+        : "rgba(129, 140, 248, 0.08)";
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 10 }}
-      className="absolute bottom-24 left-4 z-20"
-    >
-      <BracketFrame variant="stepped" className="p-2">
-        <div className="flex flex-col gap-1">
-          {isolatedId ? (
-            <button onClick={onClearIsolate}
-              className="px-3 py-1.5 text-[10px] font-medium transition-all"
-              style={{ color: "rgba(0, 200, 220, 0.85)", background: "rgba(0, 200, 220, 0.06)" }}>
-              Exit Isolate
-            </button>
-          ) : (
-            <>
-              <button onClick={onIsolate}
-                className="px-3 py-1.5 text-[10px] font-medium text-indigo-400 hover:bg-indigo-500/10 transition-all">
-                Isolate
-              </button>
-              {isHidden ? (
-                <button onClick={onUnhide}
-                  className="px-3 py-1.5 text-[10px] font-medium text-emerald-400 hover:bg-emerald-500/10 transition-all">
-                  Unhide
-                </button>
-              ) : (
-                <button onClick={onHide}
-                  className="px-3 py-1.5 text-[10px] font-medium text-red-400 hover:bg-red-500/10 transition-all">
-                  Hide
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </BracketFrame>
-    </motion.div>
+    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+      {/* Primary neural radial atmosphere */}
+      <div
+        className="absolute inset-0 transition-opacity duration-700"
+        style={{
+          background: `radial-gradient(ellipse 56% 52% at 50% 48%, rgba(${r}, ${g}, ${b}, ${
+            0.09 + thoughtLoopPulse * 0.06
+          }) 0%, ${secondary} 42%, rgba(3, 5, 8, 0) 76%)`,
+        }}
+      />
+      {/* Ultra-subtle architectural spatial grid */}
+      <div
+        className="absolute inset-0 opacity-[0.035]"
+        style={{
+          backgroundImage: `linear-gradient(rgba(${r},${g},${b},0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(${r},${g},${b},0.6) 1px, transparent 1px)`,
+          backgroundSize: "72px 72px",
+          maskImage: "radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 78%)",
+        }}
+      />
+      {/* Calibrated HUD corner reticles */}
+      <div
+        className="absolute top-[74px] left-4 w-4 h-4 border-t border-l opacity-25"
+        style={{ borderColor: `rgb(${r},${g},${b})` }}
+      />
+      <div
+        className="absolute top-[74px] right-4 w-4 h-4 border-t border-r opacity-25"
+        style={{ borderColor: `rgb(${r},${g},${b})` }}
+      />
+      <div
+        className="absolute bottom-4 left-4 w-4 h-4 border-b border-l opacity-25"
+        style={{ borderColor: `rgb(${r},${g},${b})` }}
+      />
+      <div
+        className="absolute bottom-4 right-4 w-4 h-4 border-b border-r opacity-25"
+        style={{ borderColor: `rgb(${r},${g},${b})` }}
+      />
+    </div>
   );
 }
 
 export default function LiveBrainMonitor() {
-  const {
-    selectRegion, selectedRegionId, decayActivity,
-    hiddenRegionIds, isolatedRegionId,
-    hideRegion, unhideRegion, isolateRegion, clearHiddenRegions,
-  } = useLiveStore();
+  const selectRegion = useLiveStore((s) => s.selectRegion);
+  const selectedRegionId = useLiveStore((s) => s.selectedRegionId);
+  const decayActivity = useLiveStore((s) => s.decayActivity);
+  const hiddenRegionIds = useLiveStore((s) => s.hiddenRegionIds);
+  const isolatedRegionId = useLiveStore((s) => s.isolatedRegionId);
+  const isolateRegion = useLiveStore((s) => s.isolateRegion);
+  const clearHiddenRegions = useLiveStore((s) => s.clearHiddenRegions);
+  const connected = useLiveStore((s) => s.connected);
+  const emotionalState = useLiveStore((s) => s.emotionalState);
+
+  const themePreset = useViewportStore((s) => s.themePreset);
+  const hudBrightness = useViewportStore((s) => s.hudBrightness);
+  const leftRailOpen = useViewportStore((s) => s.leftRailOpen);
+  const rightRailOpen = useViewportStore((s) => s.rightRailOpen);
+  const setRightRailOpen = useViewportStore((s) => s.setRightRailOpen);
+  const simulationActive = useViewportStore((s) => s.simulationActive);
+  const setSimulationActive = useViewportStore((s) => s.setSimulationActive);
 
   const [activeLayers, setActiveLayers] = useState<Set<LayerKey>>(
     new Set<LayerKey>([
@@ -262,24 +181,99 @@ export default function LiveBrainMonitor() {
       "cranialNerves",
     ])
   );
-  const [panelOpen, setPanelOpen] = useState(true);
   const [atlasOpen, setAtlasOpen] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [hudBrightness, setHudBrightness] = useState(1);
 
   useEventStream();
 
+  // Automatically stop synthetic simulation if a real live VM stream connects
   useEffect(() => {
+    if (connected && simulationActive) {
+      setSimulationActive(false);
+    }
+  }, [connected, simulationActive, setSimulationActive]);
+
+  // Run or stop synthetic mind simulator
+  useEffect(() => {
+    if (simulationActive && !connected) {
+      startMindSimulation();
+      return () => stopMindSimulation();
+    }
+    stopMindSimulation();
+  }, [simulationActive, connected]);
+
+  // Compute dynamic HUD RGB (supporting Mood-Reactive spectrum)
+  const hudRgb = useMemo(() => {
+    if (themePreset === "reactive" && emotionalState) {
+      const v = emotionalState.valence; // -1..1
+      const a = emotionalState.arousal; // 0..1
+      if (v > 0.35) {
+        return { r: 36, g: 224, b: 186 }; // warm bioluminescent teal
+      }
+      if (v < -0.25) {
+        return { r: 244, g: 108, b: 122 }; // alert coral-rose
+      }
+      if (a > 0.62) {
+        return { r: 162, g: 124, b: 255 }; // energized neural violet
+      }
+      return { r: 72, g: 196, b: 248 }; // calm lucid cyan
+    }
+    const p = HUD_THEME_PRESETS[themePreset];
+    return { r: p.r, g: p.g, b: p.b };
+  }, [themePreset, emotionalState]);
+
+  // Power-user keyboard shortcuts
+  useEffect(() => {
+    const CAMERA_SHORTCUTS: Record<string, CameraPreset> = {
+      "1": "overview",
+      "2": "anterior",
+      "3": "lateral",
+      "4": "superior",
+      "5": "limbic",
+    };
+
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((v) => !v);
+        return;
+      }
+
+      // Skip bare hotkeys when typing in inputs
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (searchOpen) setSearchOpen(false);
+        else if (architectureOpen) setArchitectureOpen(false);
+        else if (selectedRegionId) {
+          selectRegion(null);
+          isolateRegion(null);
+        }
+        return;
+      }
+
+      const vp = useViewportStore.getState();
+      if (e.key === " ") {
+        e.preventDefault();
+        vp.toggleSpinPaused();
+      } else if (e.key.toLowerCase() === "h") {
+        vp.toggleZenMode();
+      } else if (e.key.toLowerCase() === "l") {
+        vp.setShowLabels(!vp.showLabels);
+      } else if (e.key.toLowerCase() === "x") {
+        vp.setRenderMode(vp.renderMode === "xray" ? "hologram" : "xray");
+      } else if (CAMERA_SHORTCUTS[e.key]) {
+        vp.setCameraPreset(CAMERA_SHORTCUTS[e.key]);
       }
     };
+
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [searchOpen, architectureOpen, selectedRegionId, selectRegion, isolateRegion]);
 
   useEffect(() => {
     if (!selectedRegionId) isolateRegion(null);
@@ -303,55 +297,53 @@ export default function LiveBrainMonitor() {
     return ids;
   }, [activeLayers, hiddenRegionIds, isolatedRegionId]);
 
-  const toggleLayer = useCallback((key: LayerKey) => {
-    setActiveLayers((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-    isolateRegion(null);
-  }, [isolateRegion]);
+  const toggleLayer = useCallback(
+    (key: LayerKey) => {
+      setActiveLayers((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      isolateRegion(null);
+    },
+    [isolateRegion]
+  );
 
   const showAll = useCallback(() => {
     setActiveLayers(new Set(Object.keys(LAYER_GROUPS) as LayerKey[]));
     clearHiddenRegions();
   }, [clearHiddenRegions]);
 
+  const handleOpenAtlas = useCallback(() => {
+    setAtlasOpen(true);
+    setRightRailOpen(true);
+  }, [setRightRailOpen]);
+
+  const handleToggleAtlas = useCallback(() => {
+    setAtlasOpen((prev) => {
+      const next = !prev;
+      if (next) setRightRailOpen(true);
+      return next;
+    });
+  }, [setRightRailOpen]);
+
   return (
-    <HudThemeProvider brightness={hudBrightness}>
-    <div
-      className="h-screen w-screen overflow-hidden grid"
-      style={{
-        background: "#030406",
-        gridTemplateColumns: "280px 1fr 320px",
-        gridTemplateRows: "auto 1fr auto",
-      }}
+    <HudThemeProvider
+      r={hudRgb.r}
+      g={hudRgb.g}
+      b={hudRgb.b}
+      brightness={hudBrightness}
     >
-      {/* Row 1: Top bar */}
-      <div className="col-span-3 w-full px-4 pt-4">
-        <LiveTopBar
-          panelOpen={panelOpen}
-          onTogglePanel={() => setPanelOpen((v) => !v)}
-          atlasOpen={atlasOpen}
-          onToggleAtlas={() => setAtlasOpen((v) => !v)}
-          architectureOpen={architectureOpen}
-          onToggleArchitecture={() => setArchitectureOpen((v) => !v)}
-          onOpenSearch={() => setSearchOpen(true)}
-        />
-      </div>
+      <div className="relative h-screen w-screen overflow-hidden select-none" style={{ background: "#030508" }}>
+        {/* Layer 0: Atmospheric Neural Backdrop */}
+        <AmbientStageBackdrop r={hudRgb.r} g={hudRgb.g} b={hudRgb.b} />
 
-      {/* Row 2: Left column */}
-      <div className="min-h-0 flex flex-col p-4 overflow-hidden">
-        <LiveLeftPanel />
-      </div>
-
-      {/* Row 2: Center - Brain Canvas */}
-      <div className="relative min-h-0 flex flex-col">
-        <div className="flex-1 min-h-0">
+        {/* Layer 1: Full-Bleed 100vw x 100vh Holographic 3D Brain Canvas */}
+        <div className="fixed inset-0 z-10">
           <Canvas
-            camera={{ position: [0, 10, 38], fov: 40 }}
-            gl={{ antialias: true, alpha: true }}
+            camera={{ position: CAMERA_PRESETS.overview.position, fov: 38 }}
+            gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
             dpr={[1, 2]}
             className="w-full h-full"
             onPointerMissed={() => {
@@ -359,106 +351,144 @@ export default function LiveBrainMonitor() {
               isolateRegion(null);
             }}
           >
-          <color attach="background" args={["#030406"]} />
-          <fog attach="fog" args={["#030406", 40, 80]} />
-            <ambientLight intensity={0.08} />
+            <fog attach="fog" args={["#030508", 44, 88]} />
+            <ambientLight intensity={0.09} />
 
             <Suspense fallback={null}>
+              <NeuralAura />
               <NeuralBrainViewProvider visibleIds={visibleIds}>
                 <RotatingBrain>
                   <NeuralMicroActivity visibleRegions={visibleIds} />
                   <NeuralPathways visibleRegions={visibleIds} />
                   <NeuralSparks visibleRegions={visibleIds} />
+                  <HudRegionLabels visibleRegions={visibleIds} />
                 </RotatingBrain>
               </NeuralBrainViewProvider>
               <NeuralEffects />
             </Suspense>
 
-            <OrbitControls
-              makeDefault
-              enableDamping
-              dampingFactor={0.06}
-              minDistance={12}
-              maxDistance={55}
-              enablePan
-              target={[0, 7, 0]}
-              rotateSpeed={0.5}
-            />
+            <CameraRig />
           </Canvas>
-
-          <AnimatePresence>
-            <ConnectionHint />
-          </AnimatePresence>
-
-          {/* Isolate/Hide controls */}
-          <AnimatePresence>
-            {selectedRegionId && (
-              <IsolateHideControls
-                isolatedId={isolatedRegionId}
-                isHidden={hiddenRegionIds.has(selectedRegionId)}
-                onIsolate={() => selectedRegionId && isolateRegion(selectedRegionId)}
-                onHide={() => {
-                  if (selectedRegionId) hideRegion(selectedRegionId);
-                }}
-                onUnhide={() => {
-                  if (selectedRegionId) unhideRegion(selectedRegionId);
-                }}
-                onClearIsolate={() => isolateRegion(null)}
-              />
-            )}
-          </AnimatePresence>
         </div>
 
-        {/* Layer toggles below the canvas */}
-        <div className="px-4 py-3">
-          <LayerToggles
-            activeLayers={activeLayers}
-            onToggle={toggleLayer}
-            onShowAll={showAll}
-          />
+        {/* Layer 2: Floating Spatial HUD Overlay */}
+        <div className="relative z-20 h-full w-full pointer-events-none flex flex-col">
+          {/* Top Command Header */}
+          <div className="pointer-events-auto px-3.5 pt-3 shrink-0">
+            <LiveTopBar
+              atlasOpen={atlasOpen}
+              onToggleAtlas={handleToggleAtlas}
+              architectureOpen={architectureOpen}
+              onToggleArchitecture={() => setArchitectureOpen((v) => !v)}
+              onOpenSearch={() => setSearchOpen(true)}
+            />
+          </div>
+
+          {/* Main Spatial Body: Floating Left Rail | Open 3D Stage | Floating Right Rail */}
+          <div className="relative flex-1 min-h-0 flex items-stretch justify-between px-3.5 py-3 gap-3">
+            {/* Floating Left Telemetry Rail */}
+            <AnimatePresence initial={false}>
+              {leftRailOpen && (
+                <motion.aside
+                  key="left-rail"
+                  initial={{ x: -24, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: -24, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 34 }}
+                  className="pointer-events-auto w-[296px] shrink-0 min-h-0 flex flex-col overflow-hidden wm-glass rounded-xl p-2.5"
+                  style={{ border: `1px solid rgba(${hudRgb.r}, ${hudRgb.g}, ${hudRgb.b}, 0.18)` }}
+                >
+                  <LiveLeftPanel />
+                </motion.aside>
+              )}
+            </AnimatePresence>
+
+            {/* Center Open Spatial Stage Overlays */}
+            <div className="relative flex-1 min-w-0 flex flex-col justify-between items-center py-0.5">
+              {/* Top-Center: Connection Banner or Molly's Live Consciousness Ribbon */}
+              <div className="w-full flex flex-col items-center gap-2">
+                <AnimatePresence>
+                  <ConnectionBanner />
+                </AnimatePresence>
+                <ConsciousnessRibbon />
+              </div>
+
+              {/* Bottom-Center: Hover Readout + Selected Region Spatial Inspector + Unified Control Dock */}
+              <div className="w-full flex flex-col items-center gap-2.5 mt-auto">
+                <div className="w-full flex items-end justify-between gap-3 px-1">
+                  <div className="flex flex-col items-start gap-2">
+                    <HoverReadoutPill />
+                    <AnimatePresence>
+                      {selectedRegionId && (
+                        <RegionInspectorCard onOpenAtlas={handleOpenAtlas} />
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                <SpatialControlDock
+                  activeLayers={activeLayers}
+                  onToggleLayer={toggleLayer}
+                  onShowAllLayers={showAll}
+                />
+              </div>
+            </div>
+
+            {/* Floating Right Telemetry / Atlas Rail */}
+            <AnimatePresence initial={false}>
+              {(rightRailOpen || atlasOpen) && (
+                <motion.aside
+                  key="right-rail"
+                  initial={{ x: 24, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 24, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 34 }}
+                  className="pointer-events-auto w-[332px] shrink-0 min-h-0 flex flex-col overflow-hidden wm-glass rounded-xl p-2.5"
+                  style={{ border: `1px solid rgba(${hudRgb.r}, ${hudRgb.g}, ${hudRgb.b}, 0.18)` }}
+                >
+                  <AnimatePresence mode="wait">
+                    {atlasOpen ? (
+                      <motion.div
+                        key="atlas"
+                        initial={{ opacity: 0, x: 16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 16 }}
+                        transition={{ duration: 0.18 }}
+                        className="flex-1 min-h-0 flex flex-col"
+                      >
+                        <AtlasDrawer open onClose={() => setAtlasOpen(false)} />
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="processes"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.15 }}
+                        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                      >
+                        <LiveProcessPanel />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.aside>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
-        {/* Architecture bottom sheet */}
+        {/* Architecture Bottom Sheet */}
         <ArchitectureSheet open={architectureOpen} onClose={() => setArchitectureOpen(false)} />
-      </div>
 
-      {/* Row 2: Right column */}
-      <div className="min-h-0 flex flex-col overflow-hidden">
-        <AnimatePresence mode="wait">
-          {atlasOpen ? (
-            <motion.div
-              key="atlas"
-              initial={{ x: 40, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 40, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 400, damping: 40 }}
-              className="flex-1 min-h-0 flex flex-col"
-            >
-              <AtlasDrawer open onClose={() => setAtlasOpen(false)} />
-            </motion.div>
-          ) : panelOpen ? (
-            <motion.div
-              key="processes"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto hud-scrollbar"
-            >
-              <LiveProcessPanel />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+        {/* Upgraded Neural Command Palette */}
+        {searchOpen && (
+          <LiveSearchOverlay
+            onClose={() => setSearchOpen(false)}
+            onToggleAtlas={handleToggleAtlas}
+            onToggleArchitecture={() => setArchitectureOpen((v) => !v)}
+          />
+        )}
       </div>
-
-      {/* Row 3: Bottom control bar */}
-      <div className="col-span-3 px-4 pb-4">
-        <ControlBar brightness={hudBrightness} onBrightnessChange={setHudBrightness} />
-      </div>
-    </div>
-
-    {/* Search overlay */}
-    {searchOpen && <LiveSearchOverlay onClose={() => setSearchOpen(false)} />}
     </HudThemeProvider>
   );
 }

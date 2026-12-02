@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useEffect } from "react";
+import { useCallback, useMemo, useRef, useEffect, useState } from "react";
 import { useLiveStore, getFilteredEvents } from "@/lib/live-store";
+import { useViewportStore } from "@/lib/viewport-store";
 import { BRAIN_MODEL_REGISTRY } from "@/lib/brain-model-loader";
+import { REGION_CENTERS } from "@/lib/collection-mapping";
+import { useHudColor } from "@/components/ui/hud-theme";
 import type { BrainEvent } from "@/lib/brain-events";
 import { BracketFrame, HudDivider, HudSectionTitle } from "./BracketFrame";
 import LiveStatsPanel from "./LiveStatsPanel";
@@ -106,9 +109,23 @@ function RegionsPanel() {
     regionActivity, selectRegion, selectedRegionId,
     hiddenRegionIds, isolatedRegionId,
   } = useLiveStore();
+  const focusCameraOnPoint = useViewportStore((s) => s.focusCameraOnPoint);
+
+  const handleSelect = (regionId: string, isSelected: boolean) => {
+    selectRegion(isSelected ? null : regionId);
+    if (!isSelected && REGION_CENTERS[regionId]) {
+      focusCameraOnPoint(REGION_CENTERS[regionId], 17);
+    }
+  };
+
   return (
-    <BracketFrame variant="combo-d" className="p-4 overflow-hidden flex-1 min-h-32 flex flex-col">
-      <HudSectionTitle>Neural Regions</HudSectionTitle>
+    <BracketFrame variant="combo-d" className="p-3.5 overflow-hidden flex-1 min-h-36 flex flex-col">
+      <div className="flex items-center justify-between">
+        <HudSectionTitle>Neural Regions</HudSectionTitle>
+        <span className="text-[9px] font-mono text-slate-500">
+          {MONITORED_REGIONS.length} tracked
+        </span>
+      </div>
       <div className="mt-2 flex-1 min-h-0 overflow-y-auto hud-scrollbar space-y-0.5">
         {MONITORED_REGIONS.map((regionId) => {
           const region = BRAIN_MODEL_REGISTRY.find((r) => r.id === regionId);
@@ -122,29 +139,29 @@ function RegionsPanel() {
           const visStatus = isIsolated ? "isolated" as const : isHidden ? "hidden" as const : "visible" as const;
           return (
             <button key={regionId}
-              onClick={() => selectRegion(isSelected ? null : regionId)}
-              className="w-full flex items-center gap-2 text-[11px] rounded px-1 py-0.5 transition-colors"
+              onClick={() => handleSelect(regionId, isSelected)}
+              className="w-full flex items-center gap-2 text-[11px] rounded-md px-1.5 py-1 transition-all hover:bg-white/[0.04]"
               style={{
-                backgroundColor: isSelected ? `${region.color}15` : undefined,
+                backgroundColor: isSelected ? `${region.color}1c` : undefined,
                 boxShadow: isSelected ? `inset 2px 0 0 ${region.color}` : undefined,
                 opacity: isHidden ? 0.4 : 1,
               }}
             >
-              <span className="w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-500"
+              <span className="w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-300"
                 style={{
                   backgroundColor: isHidden ? `${region.color}20`
                     : isSelected ? region.color
                     : isActive ? region.color
-                    : `${region.color}30`,
-                  boxShadow: !isHidden && (isSelected || isActive) ? `0 0 6px ${region.color}80` : "none",
+                    : `${region.color}35`,
+                  boxShadow: !isHidden && (isSelected || isActive) ? `0 0 7px ${region.color}` : "none",
                 }}
               />
-              <span className="truncate transition-colors duration-500"
+              <span className="truncate transition-colors duration-300"
                 style={{
-                  color: isHidden ? "#3f3f46"
+                  color: isHidden ? "#475569"
                     : isSelected ? "#ffffff"
-                    : isActive ? "#d4d4d4"
-                    : "#525252",
+                    : isActive ? "#e2e8f0"
+                    : "#64748b",
                   textDecoration: isHidden ? "line-through" : undefined,
                 }}
               >
@@ -152,10 +169,15 @@ function RegionsPanel() {
               </span>
               <div className="ml-auto flex items-center gap-1.5 shrink-0">
                 <RegionVisibilityIcon status={visStatus} />
+                {isActive && !isHidden && (
+                  <span className="text-[9px] font-mono tabular-nums" style={{ color: region.color }}>
+                    {Math.round(intensity * 100)}%
+                  </span>
+                )}
                 <div className="w-10 h-1 rounded-full overflow-hidden"
-                  style={{ backgroundColor: "rgba(255,255,255,0.04)" }}
+                  style={{ backgroundColor: "rgba(255,255,255,0.06)" }}
                 >
-                  <div className="h-full rounded-full transition-all duration-500"
+                  <div className="h-full rounded-full transition-all duration-300"
                     style={{
                       width: `${Math.max(intensity * 100, 0)}%`,
                       backgroundColor: region.color,
@@ -338,20 +360,61 @@ function EventSummary({ event }: { event: BrainEvent }) {
   }
 }
 
+type EventCategory = "all" | "mind" | "memory" | "neuro" | "system";
+
+const EVENT_CATEGORY_MATCH: Record<Exclude<EventCategory, "all">, Set<string>> = {
+  mind: new Set([
+    "thought_loop_tick", "soul_cycle", "phenomenal_binding", "network_switch",
+    "salience_evaluation", "metacognition", "llm_call", "goal_plan",
+    "value_comparison", "moral_reasoning", "theory_of_mind", "sense_of_agency",
+    "thalamic_gate", "action_dispatch", "telegram_message",
+  ]),
+  memory: new Set([
+    "collection_activity", "memory_event", "hippocampal_cascade",
+    "dentate_gyrus_neurogenesis", "directed_forgetting", "source_monitoring",
+    "metamemory", "prospective_memory", "consolidation_stats", "statistical_learning",
+  ]),
+  neuro: new Set([
+    "emotional_state", "neurochemistry_state", "affect_circuits", "dopamine_state",
+    "hpa_axis_state", "endorphin_dynamics", "oscillation_state", "mood_snapshot",
+    "reward_signal", "drive_states", "bnst_state", "acc_state", "pfc_regulation",
+  ]),
+  system: new Set([
+    "system_vitals", "system_status", "worker_activity", "queue_metrics",
+    "budget_status", "homeostasis_state", "circadian_state", "error_correction",
+    "autonomic_balance", "tool_execution", "cerebellar_prediction", "action_monitoring",
+  ]),
+};
+
 function EventStreamPanel() {
+  const c = useHudColor();
   const { recentEvents, selectedRegionId } = useLiveStore();
+  const [category, setCategory] = useState<EventCategory>("all");
+  const [paused, setPaused] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const frozenEventsRef = useRef(recentEvents);
   const scrollRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
 
+  if (!paused) {
+    frozenEventsRef.current = recentEvents;
+  }
+  const sourceEvents = paused ? frozenEventsRef.current : recentEvents;
+
   const filteredEvents = useMemo(() => {
-    return getFilteredEvents(recentEvents, selectedRegionId).slice(-80);
-  }, [recentEvents, selectedRegionId]);
+    const byRegion = getFilteredEvents(sourceEvents, selectedRegionId);
+    const byCategory =
+      category === "all"
+        ? byRegion
+        : byRegion.filter((env) => EVENT_CATEGORY_MATCH[category].has(env.event.type));
+    return byCategory.slice(-80);
+  }, [sourceEvents, selectedRegionId, category]);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || userScrolledUp.current) return;
+    if (!el || userScrolledUp.current || paused) return;
     el.scrollTop = el.scrollHeight;
-  }, [filteredEvents]);
+  }, [filteredEvents, paused]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -360,25 +423,105 @@ function EventStreamPanel() {
   };
 
   return (
-    <BracketFrame variant="detail-5" className="pointer-events-auto min-h-0 overflow-hidden flex-1" style={{ maxHeight: 320 }}>
+    <BracketFrame variant="detail-5" className="pointer-events-auto min-h-44 overflow-hidden flex-1" style={{ maxHeight: 340 }}>
       <div className="flex flex-col h-full">
-        <div className="px-3 pt-2 pb-1 shrink-0">
-          <HudSectionTitle>Event Stream{selectedRegionId && <span className="text-indigo-400 ml-1">(filtered)</span>}</HudSectionTitle>
+        <div className="px-3 pt-2.5 pb-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <HudSectionTitle>
+              Event Stream
+              {selectedRegionId && <span className="text-indigo-400 ml-1">(region)</span>}
+            </HudSectionTitle>
+            <button
+              onClick={() => setPaused((p) => !p)}
+              className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider transition-all"
+              style={
+                paused
+                  ? {
+                      color: "#fbbf24",
+                      background: "rgba(245, 158, 11, 0.14)",
+                      border: "1px solid rgba(245, 158, 11, 0.35)",
+                    }
+                  : {
+                      color: "rgba(148, 163, 184, 0.7)",
+                      border: "1px solid rgba(255, 255, 255, 0.08)",
+                    }
+              }
+            >
+              {paused ? "Paused" : "Live"}
+            </button>
+          </div>
+
+          {/* Category filter chips */}
+          <div className="flex items-center gap-1 mt-2">
+            {(["all", "mind", "memory", "neuro", "system"] as EventCategory[]).map((cat) => {
+              const active = category === cat;
+              return (
+                <button
+                  key={cat}
+                  onClick={() => setCategory(cat)}
+                  className="px-1.5 py-0.5 rounded text-[8.5px] font-mono uppercase tracking-wider transition-all"
+                  style={
+                    active
+                      ? {
+                          color: "#f8fafc",
+                          background: c(0.18),
+                          border: `1px solid ${c(0.38)}`,
+                        }
+                      : {
+                          color: "rgba(148, 163, 184, 0.55)",
+                          border: "1px solid transparent",
+                        }
+                  }
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
           <HudDivider />
         </div>
-        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5" style={{ scrollbarWidth: "thin" }}>
+
+        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto hud-scrollbar px-2 pb-2 space-y-0.5">
           {filteredEvents.length === 0 ? (
-            <div className="text-center py-4 text-neutral-600 text-xs">Waiting for events...</div>
+            <div className="text-center py-6 text-slate-600 text-[11px] font-mono">
+              Waiting for neural events...
+            </div>
           ) : (
-            filteredEvents.map((envelope) => (
-              <div key={envelope.id} className="flex items-start gap-2 px-2 py-0.5 rounded hover:bg-white/3 transition-colors">
-                <EventIcon type={envelope.event.type} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-[11px] text-neutral-300 truncate"><EventSummary event={envelope.event} /></div>
+            filteredEvents.map((envelope) => {
+              const isExpanded = expandedId === envelope.id;
+              return (
+                <div key={envelope.id} className="rounded transition-colors">
+                  <button
+                    onClick={() => setExpandedId(isExpanded ? null : envelope.id)}
+                    className="w-full text-left flex items-start gap-2 px-2 py-1 rounded hover:bg-white/[0.04] transition-colors"
+                    style={isExpanded ? { background: c(0.08) } : undefined}
+                  >
+                    <EventIcon type={envelope.event.type} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[11px] text-slate-300 truncate">
+                        <EventSummary event={envelope.event} />
+                      </div>
+                    </div>
+                    <span className="text-[9px] text-slate-500 font-mono tabular-nums shrink-0">
+                      {formatTimestamp(envelope.received_at)}
+                    </span>
+                  </button>
+                  {isExpanded && (
+                    <div
+                      className="mx-2 mb-1.5 mt-0.5 p-2 rounded text-[9.5px] font-mono text-slate-400 overflow-x-auto"
+                      style={{
+                        background: "rgba(2, 6, 12, 0.75)",
+                        border: `1px solid ${c(0.15)}`,
+                      }}
+                    >
+                      <pre className="whitespace-pre-wrap break-all leading-relaxed">
+                        {JSON.stringify(envelope.event, null, 2)}
+                      </pre>
+                    </div>
+                  )}
                 </div>
-                <span className="text-[9px] text-neutral-600 font-mono shrink-0">{formatTimestamp(envelope.received_at)}</span>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
