@@ -19,7 +19,6 @@ import NeuralEffects from "./NeuralEffects";
 import NeuralMicroActivity from "./NeuralMicroActivity";
 import NeuralPathways from "./NeuralPathways";
 import NeuralSparks from "./NeuralSparks";
-import NeuralAura from "./NeuralAura";
 import CameraRig from "./CameraRig";
 import HudRegionLabels from "./HudRegionLabels";
 import LiveTopBar from "./LiveTopBar";
@@ -98,53 +97,23 @@ function ConnectionBanner() {
 }
 
 function AmbientStageBackdrop({ r, g, b }: { r: number; g: number; b: number }) {
-  const thoughtLoopPulse = useLiveStore((s) => s.thoughtLoopPulse);
-  const emotionalState = useLiveStore((s) => s.emotionalState);
-  const valence = emotionalState?.valence ?? 0;
-
-  // Secondary subtle chromatic aura reacts to Molly's emotional valence
-  const secondary =
-    valence > 0.25
-      ? "rgba(52, 211, 153, 0.07)"
-      : valence < -0.25
-        ? "rgba(244, 63, 94, 0.08)"
-        : "rgba(129, 140, 248, 0.08)";
-
   return (
     <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-      {/* Primary neural radial atmosphere */}
-      <div
-        className="absolute inset-0 transition-opacity duration-700"
-        style={{
-          background: `radial-gradient(ellipse 56% 52% at 50% 48%, rgba(${r}, ${g}, ${b}, ${
-            0.09 + thoughtLoopPulse * 0.06
-          }) 0%, ${secondary} 42%, rgba(3, 5, 8, 0) 76%)`,
-        }}
-      />
-      {/* Ultra-subtle architectural spatial grid */}
-      <div
-        className="absolute inset-0 opacity-[0.035]"
-        style={{
-          backgroundImage: `linear-gradient(rgba(${r},${g},${b},0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(${r},${g},${b},0.6) 1px, transparent 1px)`,
-          backgroundSize: "72px 72px",
-          maskImage: "radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 78%)",
-        }}
-      />
       {/* Calibrated HUD corner reticles */}
       <div
-        className="absolute top-[74px] left-4 w-4 h-4 border-t border-l opacity-25"
+        className="absolute top-[74px] left-4 w-4 h-4 border-t border-l opacity-20"
         style={{ borderColor: `rgb(${r},${g},${b})` }}
       />
       <div
-        className="absolute top-[74px] right-4 w-4 h-4 border-t border-r opacity-25"
+        className="absolute top-[74px] right-4 w-4 h-4 border-t border-r opacity-20"
         style={{ borderColor: `rgb(${r},${g},${b})` }}
       />
       <div
-        className="absolute bottom-4 left-4 w-4 h-4 border-b border-l opacity-25"
+        className="absolute bottom-4 left-4 w-4 h-4 border-b border-l opacity-20"
         style={{ borderColor: `rgb(${r},${g},${b})` }}
       />
       <div
-        className="absolute bottom-4 right-4 w-4 h-4 border-b border-r opacity-25"
+        className="absolute bottom-4 right-4 w-4 h-4 border-b border-r opacity-20"
         style={{ borderColor: `rgb(${r},${g},${b})` }}
       />
     </div>
@@ -335,8 +304,8 @@ export default function LiveBrainMonitor() {
       b={hudRgb.b}
       brightness={hudBrightness}
     >
-      <div className="relative h-screen w-screen overflow-hidden select-none" style={{ background: "#030508" }}>
-        {/* Layer 0: Atmospheric Neural Backdrop */}
+      <div className="relative h-screen w-screen overflow-hidden select-none" style={{ background: "#030406" }}>
+        {/* Layer 0: Calibrated HUD corner reticles */}
         <AmbientStageBackdrop r={hudRgb.r} g={hudRgb.g} b={hudRgb.b} />
 
         {/* Layer 1: Full-Bleed 100vw x 100vh Holographic 3D Brain Canvas */}
@@ -351,11 +320,11 @@ export default function LiveBrainMonitor() {
               isolateRegion(null);
             }}
           >
-            <fog attach="fog" args={["#030508", 44, 88]} />
+            <color attach="background" args={["#030406"]} />
+            <fog attach="fog" args={["#030406", 44, 88]} />
             <ambientLight intensity={0.09} />
 
             <Suspense fallback={null}>
-              <NeuralAura />
               <NeuralBrainViewProvider visibleIds={visibleIds}>
                 <RotatingBrain>
                   <NeuralMicroActivity visibleRegions={visibleIds} />

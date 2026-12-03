@@ -54,8 +54,6 @@ export default function SpatialControlDock({
   const setRenderMode = useViewportStore((s) => s.setRenderMode);
   const showLabels = useViewportStore((s) => s.showLabels);
   const setShowLabels = useViewportStore((s) => s.setShowLabels);
-  const showAura = useViewportStore((s) => s.showAura);
-  const setShowAura = useViewportStore((s) => s.setShowAura);
   const explodedAmount = useViewportStore((s) => s.explodedAmount);
   const setExplodedAmount = useViewportStore((s) => s.setExplodedAmount);
   const cortexOpacity = useViewportStore((s) => s.cortexOpacity);
@@ -251,24 +249,6 @@ export default function SpatialControlDock({
                   {hudBrightness.toFixed(1)}
                 </span>
               </div>
-            </div>
-
-            {/* Orbital Aura toggle */}
-            <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-              <span className="text-[9.5px] font-mono uppercase text-neutral-400">
-                Orbital Telemetry Field
-              </span>
-              <button
-                onClick={() => setShowAura(!showAura)}
-                className="px-2.5 py-0.5 rounded text-[9.5px] font-mono uppercase transition-all"
-                style={{
-                  color: showAura ? c(0.95) : "#64748b",
-                  background: showAura ? c(0.14) : "rgba(255,255,255,0.03)",
-                  border: `1px solid ${showAura ? c(0.35) : "rgba(255,255,255,0.08)"}`,
-                }}
-              >
-                {showAura ? "ON" : "OFF"}
-              </button>
             </div>
           </motion.div>
         )}
