@@ -4,6 +4,7 @@ import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useLiveStore } from "@/lib/live-store";
+import { useViewportStore } from "@/lib/viewport-store";
 import { buildPathwayCurves } from "@/lib/pathway-curves";
 import { getContainingRegion } from "@/lib/region-visibility";
 
@@ -80,6 +81,7 @@ export default function NeuralSparks({ visibleRegions }: NeuralSparksProps) {
     if (!meshRef.current) return;
 
     const { pathwayActivations } = useLiveStore.getState();
+    const explodeFade = Math.max(0, 1 - useViewportStore.getState().explodedAmount * 2.5);
     const now = Date.now();
     const sparks = activeSparks.current;
 
@@ -130,8 +132,8 @@ export default function NeuralSparks({ visibleRegions }: NeuralSparksProps) {
       const curve = allCurves[spark.curveIndex];
       if (!curve) continue;
 
-      // Skip rendering if the curve's regions are hidden
-      if (!visibleCurveIndices.has(spark.curveIndex)) continue;
+      // Skip rendering if the curve's regions are hidden or anatomy is exploded
+      if (!visibleCurveIndices.has(spark.curveIndex) || explodeFade <= 0.01) continue;
 
       const headT = Math.min(progress, 1);
       const headPos = curve.curve.getPointAt(headT);
@@ -143,7 +145,7 @@ export default function NeuralSparks({ visibleRegions }: NeuralSparksProps) {
       _dummy.lookAt(headPos.x + tangent.x, headPos.y + tangent.y, headPos.z + tangent.z);
       _dummy.updateMatrix();
       meshRef.current.setMatrixAt(instanceIndex, _dummy.matrix);
-      _color.copy(SPARK_WHITE_HOT).multiplyScalar(3.0 * spark.intensity);
+      _color.copy(SPARK_WHITE_HOT).multiplyScalar(3.0 * spark.intensity * explodeFade);
       meshRef.current.setColorAt(instanceIndex, _color);
       instanceIndex++;
 

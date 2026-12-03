@@ -6,7 +6,11 @@ import { useLiveStore } from "@/lib/live-store";
 import { useViewportStore } from "@/lib/viewport-store";
 import { REGION_CENTERS } from "@/lib/collection-mapping";
 import { BRAIN_MODEL_REGISTRY } from "@/lib/brain-model-loader";
-import { getExplosionOffset } from "./NeuralBrain3DViewer";
+import {
+  TRUE_BRAIN_CENTER,
+  TRUE_MESH_CENTERS,
+  getExplosionOffset,
+} from "@/lib/brain-explosion";
 import * as THREE from "three";
 
 const MAX_LABELS = 4;
@@ -55,14 +59,14 @@ export default function HudRegionLabels({ visibleRegions }: { visibleRegions: Se
     }
 
     return Array.from(chosen.entries()).map(([id, meta]) => {
-      const base = REGION_CENTERS[id];
+      const base = TRUE_MESH_CENTERS[id] ?? REGION_CENTERS[id];
       const ex = getExplosionOffset(id);
       const pos = new THREE.Vector3(
         base[0] + ex[0] * explodedAmount,
         base[1] + ex[1] * explodedAmount,
         base[2] + ex[2] * explodedAmount
       );
-      const outward = pos.clone().sub(new THREE.Vector3(0, 8.2, 0));
+      const outward = pos.clone().sub(new THREE.Vector3(...TRUE_BRAIN_CENTER));
       if (outward.lengthSq() < 0.05) outward.set(0.4, 0.9, 0.3);
       outward.normalize();
       const labelPos = pos.clone().add(outward.multiplyScalar(LEADER_OFFSET));

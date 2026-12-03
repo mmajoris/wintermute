@@ -18,6 +18,7 @@ import {
   BRAIN_MODEL_REGISTRY,
   type BrainModelEntry,
 } from "@/lib/brain-model-loader";
+import { getExplosionOffset } from "@/lib/brain-explosion";
 import { NEURAL_MATERIAL_DEFAULTS } from "./shaders/NeuralBrainMaterial";
 import "./shaders/NeuralBrainMaterial";
 
@@ -87,35 +88,6 @@ function getLayerDepth(id: string): number {
   return 1.0;
 }
 
-/**
- * Computes an anatomically meaningful explosion offset vector so sliding
- * Exploded Anatomy smoothly parts the hemispheres, drops the brainstem,
- * pulls back the cerebellum, and reveals every deep limbic & basal structure.
- */
-export function getExplosionOffset(id: string, geometry?: THREE.BufferGeometry | null): [number, number, number] {
-  if (id === "left-hemisphere") return [-5.2, 1.8, 0.3];
-  if (id === "right-hemisphere") return [5.2, 1.8, 0.3];
-  if (id === "cerebellum") return [0, -2.4, -4.2];
-  if (id === "corpus-callosum") return [0, 2.8, 0];
-  if (id === "midbrain") return [0, -2.0, -0.6];
-  if (id === "pons") return [0, -3.4, -0.9];
-  if (id === "medulla") return [0, -4.8, -1.2];
-  if (id === "thalamus") return [0, 0.6, 0];
-  if (id === "ventricles") return [0, 1.5, -0.8];
-
-  if (geometry) {
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    const center = new THREE.Vector3();
-    geometry.boundingBox!.getCenter(center);
-    const radial = center.sub(new THREE.Vector3(0, 8.2, 0));
-    if (radial.lengthSq() > 0.01) {
-      radial.normalize().multiplyScalar(2.4);
-      return [radial.x, radial.y, radial.z];
-    }
-  }
-  return [0, 0, 0];
-}
-
 function NeuralBrainRegionMesh({ entry }: { entry: BrainModelEntry }) {
   const geometry = useBrainGeometry(entry.file);
   const groupRef = useRef<THREE.Group>(null);
@@ -167,8 +139,8 @@ function NeuralBrainRegionMesh({ entry }: { entry: BrainModelEntry }) {
   }, [entry.id, entry.category]);
 
   const explosionOffset = useMemo(
-    () => getExplosionOffset(entry.id, geometry),
-    [entry.id, geometry]
+    () => getExplosionOffset(entry.id),
+    [entry.id]
   );
 
   // Hemispheres get asymmetric baselines for visual separation

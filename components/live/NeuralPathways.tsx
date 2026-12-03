@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useLiveStore } from "@/lib/live-store";
+import { useViewportStore } from "@/lib/viewport-store";
 import { buildPathwayCurves } from "@/lib/pathway-curves";
 import { NeuralPathwayShaderMaterial } from "./shaders/NeuralPathwayMaterial";
 import { getContainingRegion } from "@/lib/region-visibility";
@@ -80,8 +81,10 @@ export default function NeuralPathways({ visibleRegions }: NeuralPathwaysProps) 
     }
 
     const t = now * 0.001;
+    // Gracefully attenuate static inter-region tracts while anatomy is exploded
+    const explodeFade = Math.max(0, 1 - useViewportStore.getState().explodedAmount * 2.5);
     for (const tube of tubePairs) {
-      const intensity = intensities.get(tube.pathway) || 0;
+      const intensity = (intensities.get(tube.pathway) || 0) * explodeFade;
       tube.outerMat.uniforms.opacity.value = intensity * 0.5;
       tube.outerMat.uniforms.time.value = t;
       tube.outerMat.uniforms.color.value.copy(tube.color);

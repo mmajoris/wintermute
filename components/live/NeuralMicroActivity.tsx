@@ -4,7 +4,9 @@ import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useLiveStore } from "@/lib/live-store";
+import { useViewportStore } from "@/lib/viewport-store";
 import { BRAIN_REGIONS_3D } from "@/lib/brain-anatomy-3d";
+import { getExplosionOffset } from "@/lib/brain-explosion";
 
 const CORTEX_POINTS = 2000;
 const CEREBELLUM_POINTS = 350;
@@ -66,15 +68,21 @@ function buildFireRateArrays() {
   const baseRates = new Float32Array(MAX_REGIONS);
   const rateGains = new Float32Array(MAX_REGIONS);
   const flashScales = new Float32Array(MAX_REGIONS);
+  const explosionOffsets: THREE.Vector3[] = Array.from(
+    { length: MAX_REGIONS },
+    () => new THREE.Vector3()
+  );
 
   for (let i = 0; i < TOTAL_REGIONS; i++) {
     const p = FIRE_PROFILES[STORE_IDS[i]] ?? DEFAULT_PROFILE;
     baseRates[i] = p.baseRate;
     rateGains[i] = p.rateGain;
     flashScales[i] = p.flashScale;
+    const [dx, dy, dz] = getExplosionOffset(STORE_IDS[i]);
+    explosionOffsets[i].set(dx, dy, dz);
   }
 
-  return { baseRates, rateGains, flashScales };
+  return { baseRates, rateGains, flashScales, explosionOffsets };
 }
 
 function buildPoints() {
@@ -111,11 +119,12 @@ function buildPoints() {
     }
 
     // Keep points on or slightly inside the surface (0.75 - 1.0 of radius)
+    // Note: in brainfacts.org coordinates, anatomical left-hemisphere is +X, right-hemisphere is -X
     const shell = 0.75 + Math.random() * 0.25;
     positions[idx * 3] = x * shell;
     positions[idx * 3 + 1] = y * shell + BRAIN_CY;
     positions[idx * 3 + 2] = z * shell + BRAIN_CZ;
-    regionIndices[idx] = x < 0 ? leftIdx : rightIdx;
+    regionIndices[idx] = x >= 0 ? leftIdx : rightIdx;
     seeds[idx] = Math.random();
     idx++;
   }
@@ -164,6 +173,8 @@ uniform float regionIntensities[${MAX_REGIONS}];
 uniform float regionBaseRates[${MAX_REGIONS}];
 uniform float regionRateGains[${MAX_REGIONS}];
 uniform float regionFlashScales[${MAX_REGIONS}];
+uniform vec3 regionExplosionOffsets[${MAX_REGIONS}];
+uniform float explodedAmount;
 uniform float connected;
 
 attribute float regionIdx;
@@ -208,7 +219,8 @@ void main() {
 
   vBrightness = flash + twinkle;
 
-  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vec3 displacedPos = position + regionExplosionOffsets[rIdx] * explodedAmount;
+  vec4 mvPosition = modelViewMatrix * vec4(displacedPos, 1.0);
   float dist = -mvPosition.z;
   float sizeAtten = clamp(60.0 / max(dist, 1.0), 0.6, 2.5);
 
@@ -256,7 +268,7 @@ export default function NeuralMicroActivity({ visibleRegions }: NeuralMicroActiv
   }, [positions, rIndices, seeds]);
 
   const material = useMemo(() => {
-    const { baseRates, rateGains, flashScales } = buildFireRateArrays();
+    const { baseRates, rateGains, flashScales, explosionOffsets } = buildFireRateArrays();
     return new THREE.ShaderMaterial({
       uniforms: {
         time: { value: 0 },
@@ -264,6 +276,8 @@ export default function NeuralMicroActivity({ visibleRegions }: NeuralMicroActiv
         regionBaseRates: { value: baseRates },
         regionRateGains: { value: rateGains },
         regionFlashScales: { value: flashScales },
+        regionExplosionOffsets: { value: explosionOffsets },
+        explodedAmount: { value: 0 },
         connected: { value: 0 },
       },
       vertexShader,
@@ -274,8 +288,9 @@ export default function NeuralMicroActivity({ visibleRegions }: NeuralMicroActiv
     });
   }, []);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const { regionActivity, mollyAwake } = useLiveStore.getState();
+    const targetExploded = useViewportStore.getState().explodedAmount;
     const vr = visibleRef.current;
     const arr = material.uniforms.regionIntensities.value as Float32Array;
 
@@ -289,6 +304,12 @@ export default function NeuralMicroActivity({ visibleRegions }: NeuralMicroActiv
       arr[i] = activity?.intensity ?? 0;
     }
 
+    const lerpAlpha = 1 - Math.exp(-delta * 7);
+    material.uniforms.explodedAmount.value = THREE.MathUtils.lerp(
+      material.uniforms.explodedAmount.value,
+      targetExploded,
+      lerpAlpha
+    );
     material.uniforms.time.value = clock.getElapsedTime();
     material.uniforms.connected.value = mollyAwake ? 1.0 : 0.0;
   });

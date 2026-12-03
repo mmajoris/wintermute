@@ -6,6 +6,7 @@ import { useViewportStore } from "@/lib/viewport-store";
 import { useHudColor } from "@/components/ui/hud-theme";
 import { BRAIN_MODEL_REGISTRY } from "@/lib/brain-model-loader";
 import { getCollectionsForRegion, REGION_CENTERS } from "@/lib/collection-mapping";
+import { TRUE_MESH_CENTERS, getExplosionOffset } from "@/lib/brain-explosion";
 import { getDigitalEmbodiment } from "@/lib/digital-embodiment";
 
 export function HoverReadoutPill() {
@@ -88,6 +89,7 @@ export default function RegionInspectorCard({
   const unhideRegion = useLiveStore((s) => s.unhideRegion);
   const isolateRegion = useLiveStore((s) => s.isolateRegion);
   const focusCameraOnPoint = useViewportStore((s) => s.focusCameraOnPoint);
+  const explodedAmount = useViewportStore((s) => s.explodedAmount);
 
   const region = selectedRegionId
     ? BRAIN_MODEL_REGISTRY.find((r) => r.id === selectedRegionId)
@@ -100,7 +102,15 @@ export default function RegionInspectorCard({
   const embodiment = getDigitalEmbodiment(selectedRegionId);
   const isHidden = hiddenRegionIds.has(selectedRegionId);
   const isIsolated = isolatedRegionId === selectedRegionId;
-  const center = REGION_CENTERS[selectedRegionId];
+  const baseCenter = TRUE_MESH_CENTERS[selectedRegionId] ?? REGION_CENTERS[selectedRegionId];
+  const ex = getExplosionOffset(selectedRegionId);
+  const center: [number, number, number] | undefined = baseCenter
+    ? [
+        baseCenter[0] + ex[0] * explodedAmount,
+        baseCenter[1] + ex[1] * explodedAmount,
+        baseCenter[2] + ex[2] * explodedAmount,
+      ]
+    : undefined;
 
   return (
     <motion.div
