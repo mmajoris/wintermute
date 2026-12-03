@@ -132,9 +132,10 @@ export default function PETScanViewer() {
             case "coronal":  vx = px; vy = sliceIdx; vz = height - 1 - py; break;
           }
           const [mx, my, mz] = voxelToMni(vx, vy, vz, meta);
+          // Map MNI coords to 3D model coords (x=L/R, y=Inf/Sup=mz, z=Post/Ant=my)
           const bx = mx / 12;
-          const by = my / 12 + 11;
-          const bz = mz / 12 - 0.5;
+          const by = mz / 12 + 11;
+          const bz = my / 12 - 0.5;
 
           let activityMod = 0;
           for (const region of activityRegions) {
@@ -253,6 +254,8 @@ export default function PETScanViewer() {
                 return <div key={i} className="flex-1" style={{ background: `rgb(${r},${g},${b})` }} />;
               })}
             </div>
+            <span className="absolute right-6 top-1 text-[5.5px] font-mono text-amber-300/80">SUVr 2.5</span>
+            <span className="absolute right-6 bottom-7 text-[5.5px] font-mono text-white/40">0.2</span>
           </>
         )}
       </div>

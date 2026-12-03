@@ -67,15 +67,28 @@ function MoleculeBar({
 }
 
 export default function NeurochemistryPanel() {
-  const { neurochemistryState, dopamineLevel, mollyAwake: online } = useLiveStore();
+  const { neurochemistryState, dopamineLevel, oscillationState, mollyAwake: online } = useLiveStore();
+
+  const eiSummary = (() => {
+    const pops = oscillationState?.populations;
+    if (!pops || pops.length === 0) return null;
+    let sum = 0;
+    for (const p of pops) {
+      sum += p.inhibitory > 0.01 ? p.excitatory / p.inhibitory : 1;
+    }
+    const mean = sum / pops.length;
+    const status =
+      mean > 1.35 ? "Excitatory-Biased" : mean < 0.8 ? "GABA-Dominant" : "Homeostatic";
+    return { mean, status };
+  })();
 
   return (
     <BracketFrame variant="detail-3" className="p-4 flex-1 min-h-0 overflow-y-auto hud-scrollbar">
-      <HudSectionTitle>Neurochemistry</HudSectionTitle>
+      <HudSectionTitle>Neurochemistry &amp; Assay</HudSectionTitle>
 
       {!online || !neurochemistryState ? (
         <div className="mt-4 text-[11px] text-neutral-600">
-          {online ? "Waiting for neurochemistry data..." : "Offline"}
+          {online ? "Awaiting neurochemical assay..." : "Standby"}
         </div>
       ) : (
         <div className="mt-2">
@@ -91,7 +104,7 @@ export default function NeurochemistryPanel() {
             if (mol.key === "norepinephrine") {
               const mode = neurochemistryState.norepinephrine_mode;
               if (mode) {
-                extra = mode === "low_tonic" ? "tonic" : mode === "phasic_ready" ? "phasic" : "high";
+                extra = mode === "low_tonic" ? "low-tonic" : mode === "phasic_ready" ? "phasic" : "high-tonic";
               }
               const phasic = neurochemistryState.norepinephrine_phasic ?? 0;
               if (phasic > 0.1) {
@@ -109,12 +122,22 @@ export default function NeurochemistryPanel() {
             );
           })}
 
-          <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
-            <div className="text-[9px] text-neutral-600">
-              Source: {neurochemistryState.source_region?.replace(/_/g, " ") ?? "unknown"}
+          {/* Cortical Glutamate / GABA (E/I) Balance from 21 Wilson-Cowan populations */}
+          {eiSummary && (
+            <div className="mt-3 pt-2.5 flex items-center justify-between text-[9px] font-mono" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <span className="text-neutral-400">Glu / GABA (E/I Ratio)</span>
+              <span className="text-amber-300 font-semibold">
+                {eiSummary.mean.toFixed(2)} · <span className="text-neutral-400 font-normal">{eiSummary.status}</span>
+              </span>
             </div>
-            <div className="text-[9px] text-neutral-700 mt-0.5">
-              Updated: {new Date(neurochemistryState.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+          )}
+
+          <div className="mt-3 pt-2.5" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+            <div className="text-[9px] text-neutral-500 capitalize">
+              Nucleus: {neurochemistryState.source_region?.replace(/_/g, " ") ?? "distributed neuromodulatory"}
+            </div>
+            <div className="text-[9px] text-neutral-600 mt-0.5 font-mono">
+              Assay: {new Date(neurochemistryState.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </div>
           </div>
         </div>

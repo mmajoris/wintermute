@@ -66,6 +66,7 @@ import {
   getRegionForQueue,
   getPathwaysForEvent,
 } from "./collection-mapping";
+import { POPULATION_TO_3D_REGION } from "./eeg-forward-model";
 
 export interface RegionActivity {
   regionId: string;
@@ -479,10 +480,15 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         updates.lastLLMCall = llm;
         const procStatus: CognitiveProcess["status"] =
           llm.status === "started" ? "active" : llm.status === "failed" ? "failed" : "completed";
+        const clinicalTierMap: Record<string, string> = {
+          mini: "Rapid Associative Synthesis",
+          "4o": "Cortical Associative Synthesis",
+          sonnet: "Prefrontal Executive Synthesis",
+          opus: "Deep Prefrontal Integration",
+        };
         const proc: CognitiveProcess = {
-          name: `LLM ${llm.tier}`,
+          name: clinicalTierMap[llm.tier] ?? "Neocortical Synthesis",
           status: procStatus,
-          tier: llm.tier,
           startedAt: now,
         };
         const procs = state.activeProcesses.filter(p => p.name !== proc.name);
@@ -490,7 +496,7 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         updates.activeProcesses = procs;
         activateRegion(newRegionActivity, "left-hemisphere", now, "cortical_processing");
         if (llm.status === "failed") {
-          activateRegion(newRegionActivity, "cerebellum", now, "llm_error");
+          activateRegion(newRegionActivity, "cerebellum", now, "prediction_mismatch");
           activateRegion(newRegionActivity, "anterior-cingulate-L", now, "conflict_detection");
         }
         break;
@@ -573,10 +579,23 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       }
 
       case "oscillation_state": {
-        updates.oscillationState = event as OscillationStateEvent;
-        activateRegion(newRegionActivity, "thalamus", now, "oscillation_drive");
-        activateRegion(newRegionActivity, "left-hemisphere", now, "cortical_osc");
-        activateRegion(newRegionActivity, "right-hemisphere", now, "cortical_osc");
+        const osc = event as OscillationStateEvent;
+        updates.oscillationState = osc;
+        activateRegion(newRegionActivity, "thalamus", now, "oscillation_drive", 0.22);
+        if (osc.populations && osc.populations.length > 0) {
+          for (const pop of osc.populations) {
+            if (pop.amplitude > 0.35 || pop.bound) {
+              const mappedRegion = POPULATION_TO_3D_REGION[pop.id];
+              if (mappedRegion) {
+                const boost = Math.min(0.45, Math.max(0.12, pop.amplitude * 0.45));
+                activateRegion(newRegionActivity, mappedRegion, now, `osc_${pop.id}`, boost);
+              }
+            }
+          }
+        } else {
+          activateRegion(newRegionActivity, "left-hemisphere", now, "cortical_osc", 0.2);
+          activateRegion(newRegionActivity, "right-hemisphere", now, "cortical_osc", 0.2);
+        }
         break;
       }
 
@@ -614,14 +633,15 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         break;
       }
 
-      // ── Substrate-cortex training telemetry ─────────────────────────
+      // ── Synaptic plasticity & consolidation telemetry ──────────────────
       case "per_turn_learning": {
         const ev = event as PerTurnLearningEvent;
         updates.lastPerTurnLearning = ev;
         const prev = state.perTurnLearningHistory;
-        // Keep last 200 turns rolling
         const next = prev.length >= 200 ? [...prev.slice(-199), ev] : [...prev, ev];
         updates.perTurnLearningHistory = next;
+        activateRegion(newRegionActivity, "left-hemisphere", now, "synaptic_plasticity", 0.25);
+        activateRegion(newRegionActivity, "hippocampus", now, "ltp_encoding", 0.25);
         break;
       }
 
@@ -631,6 +651,10 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         const prev = state.plasticityGateHistory;
         const next = prev.length >= 200 ? [...prev.slice(-199), ev] : [...prev, ev];
         updates.plasticityGateHistory = next;
+        if (ev.decision === "fire") {
+          activateRegion(newRegionActivity, "hippocampus", now, "ltp_gate", 0.3);
+          activateRegion(newRegionActivity, "basal-forebrain", now, "cholinergic_gate", 0.25);
+        }
         break;
       }
 
@@ -638,7 +662,6 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         const ev = event as AdapterStateSnapshotEvent;
         updates.lastAdapterSnapshot = ev;
         const prev = state.adapterSnapshotHistory;
-        // Keep last 500 snapshots — these are the trajectory points for the panel
         const next = prev.length >= 500 ? [...prev.slice(-499), ev] : [...prev, ev];
         updates.adapterSnapshotHistory = next;
         break;
@@ -650,19 +673,25 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
         const prev = state.sleepConsolidationHistory;
         const next = prev.length >= 100 ? [...prev.slice(-99), ev] : [...prev, ev];
         updates.sleepConsolidationHistory = next;
+        activateRegion(newRegionActivity, "hippocampus", now, "sws_replay", 0.35);
+        activateRegion(newRegionActivity, "thalamus", now, "sleep_spindle", 0.3);
         break;
       }
 
       // ── Cerebellar / Prediction ─────────────────────────────────────
-      // Region activation removed -- these fire pathway sparks via getPathwaysForEvent instead
 
       case "cerebellar_prediction": {
         updates.cerebellarPrediction = event as CerebellarPredictionEvent;
+        activateRegion(newRegionActivity, "cerebellum", now, "forward_model", 0.22);
         break;
       }
 
       case "action_monitoring": {
         updates.actionMonitoring = event as ActionMonitoringEvent;
+        if ((event as ActionMonitoringEvent).outcome === "mismatch") {
+          activateRegion(newRegionActivity, "anterior-cingulate-L", now, "ern_mismatch", 0.3);
+          activateRegion(newRegionActivity, "cerebellum", now, "error_signal", 0.25);
+        }
         break;
       }
 
@@ -684,12 +713,19 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       }
 
       case "acc_state": {
-        updates.accState = event as AccStateEvent;
+        const acc = event as AccStateEvent;
+        updates.accState = acc;
+        activateRegion(newRegionActivity, "anterior-cingulate-L", now, "acc_monitoring", Math.min(0.38, 0.15 + acc.conflict_level * 0.3));
         break;
       }
 
       case "pfc_regulation": {
-        updates.pfcRegulation = event as PfcRegulationEvent;
+        const pfc = event as PfcRegulationEvent;
+        updates.pfcRegulation = pfc;
+        activateRegion(newRegionActivity, "left-hemisphere", now, "pfc_topdown", 0.24);
+        if (pfc.suppression_magnitude > 0.25) {
+          activateRegion(newRegionActivity, "amygdala", now, "vmpfc_inhibition", 0.18);
+        }
         break;
       }
 
@@ -711,17 +747,22 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       // ── Decision & Strategy ─────────────────────────────────────────
 
       case "basal_ganglia_strategy": {
-        updates.basalGangliaStrategy = event as BasalGangliaStrategyEvent;
+        const bg = event as BasalGangliaStrategyEvent;
+        updates.basalGangliaStrategy = bg;
+        activateRegion(newRegionActivity, "caudate-nucleus", now, "striatal_selection", 0.24);
+        activateRegion(newRegionActivity, "putamen", now, "motor_habit_gate", 0.2);
         break;
       }
 
       case "value_comparison": {
         updates.valueComparison = event as ValueComparisonEvent;
+        activateRegion(newRegionActivity, "left-hemisphere", now, "ofc_valuation", 0.2);
         break;
       }
 
       case "moral_reasoning": {
         updates.moralReasoning = event as MoralReasoningEvent;
+        activateRegion(newRegionActivity, "left-hemisphere", now, "vmpfc_moral", 0.22);
         break;
       }
 
@@ -729,6 +770,7 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
 
       case "theory_of_mind": {
         updates.theoryOfMind = event as TheoryOfMindEvent;
+        activateRegion(newRegionActivity, "right-hemisphere", now, "tpj_mentalizing", 0.22);
         break;
       }
 
@@ -739,6 +781,7 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
 
       case "cognitive_empathy": {
         updates.cognitiveEmpathy = event as CognitiveEmpathyEvent;
+        activateRegion(newRegionActivity, "insular-cortex-L", now, "empathic_resonance", 0.2);
         break;
       }
 
@@ -750,12 +793,17 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       // ── Salience / Global Workspace ─────────────────────────────────
 
       case "salience_evaluation": {
-        updates.salienceEvaluation = event as SalienceEvaluationEvent;
+        const se = event as SalienceEvaluationEvent;
+        updates.salienceEvaluation = se;
+        activateRegion(newRegionActivity, "insular-cortex-L", now, "anterior_insula_salience", Math.min(0.35, 0.14 + se.salience_score * 0.25));
         break;
       }
 
       case "network_switch": {
         updates.networkSwitch = event as NetworkSwitchEvent;
+        activateRegion(newRegionActivity, "insular-cortex-L", now, "network_switch", 0.28);
+        activateRegion(newRegionActivity, "left-hemisphere", now, "network_transition", 0.22);
+        activateRegion(newRegionActivity, "right-hemisphere", now, "network_transition", 0.22);
         break;
       }
 
@@ -778,12 +826,17 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       // ── Body / Stress ───────────────────────────────────────────────
 
       case "bnst_state": {
-        updates.bnstState = event as BnstStateEvent;
+        const bnst = event as BnstStateEvent;
+        updates.bnstState = bnst;
+        if (bnst.sustained_anxiety > 0.3) {
+          activateRegion(newRegionActivity, "amygdala", now, "bnst_extended_amygdala", 0.22);
+        }
         break;
       }
 
       case "autonomic_balance": {
         updates.autonomicBalance = event as AutonomicBalanceEvent;
+        activateRegion(newRegionActivity, "medulla", now, "autonomic_nucleus", 0.22);
         break;
       }
 
@@ -950,12 +1003,13 @@ function activateRegion(
   activityMap: Map<string, RegionActivity>,
   regionId: string,
   now: number,
-  operation: string
+  operation: string,
+  boost = 0.3
 ): void {
   const existing = activityMap.get(regionId);
   const newIntensity = existing
-    ? Math.min(existing.intensity + 0.3, 1)
-    : 0.5;
+    ? Math.min(existing.intensity + boost, 1)
+    : Math.min(1, Math.max(0.2, boost * 1.6));
 
   const activeOperations = existing?.activeOperations ?? new Set();
   activeOperations.add(operation);

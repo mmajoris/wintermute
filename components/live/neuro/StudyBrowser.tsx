@@ -58,7 +58,7 @@ export default function StudyBrowserPanel({ onSelectStudy }: StudyBrowserPanelPr
         <div className="mt-4 text-[10px] text-neutral-600 animate-pulse">Loading studies...</div>
       ) : studies.length === 0 ? (
         <div className="mt-4 text-[10px] text-neutral-600">
-          No scan studies yet. Open the clinical viewer and click &quot;Acquire&quot; to capture Molly&apos;s brain state.
+          No scan studies yet. Open the clinical viewer and click &quot;Acquire&quot; to capture a neuroimaging study.
         </div>
       ) : (
         <div className="mt-2 space-y-2 overflow-y-auto hud-scrollbar flex-1">

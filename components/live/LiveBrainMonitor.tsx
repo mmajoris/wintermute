@@ -74,23 +74,23 @@ function ConnectionBanner() {
       <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
       <div className="min-w-0">
         <p className="text-[11px] font-mono text-slate-200 truncate">
-          {connectionError ? "Event stream offline" : "Awaiting Molly's live event stream..."}
+          {connectionError ? "Telemetry acquisition disconnected" : "Awaiting live neurotelemetry acquisition..."}
         </p>
         <p className="text-[10px] text-slate-400">
-          Explore the full live interface with synthetic neural telemetry
+          Standing by for active physiological stream — or run calibration baseline playback
         </p>
       </div>
       <button
         onClick={() => setSimulationActive(true)}
-        className="shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider font-medium transition-all hover:brightness-125"
+        className="shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider font-medium transition-all hover:brightness-125 cursor-pointer"
         style={{
-          color: "#f5f3ff",
-          background: "rgba(139, 92, 246, 0.28)",
-          border: "1px solid rgba(167, 139, 250, 0.5)",
-          boxShadow: "0 0 16px rgba(139, 92, 246, 0.25)",
+          color: "#e0f2fe",
+          background: "rgba(14, 165, 233, 0.22)",
+          border: "1px solid rgba(56, 189, 248, 0.45)",
+          boxShadow: "0 0 14px rgba(14, 165, 233, 0.2)",
         }}
       >
-        Simulate Mind
+        Baseline Playback
       </button>
     </motion.div>
   );

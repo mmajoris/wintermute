@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useLiveStore } from "@/lib/live-store";
+import { WORKER_CLINICAL_MAP } from "@/lib/clinical-annotations";
 import { BracketFrame, HudSectionTitle } from "./BracketFrame";
 import { usePanelLayout } from "@/lib/panel-layout";
 import SidebarTabs from "./SidebarTabs";
@@ -40,19 +41,27 @@ export default function LiveProcessPanel() {
       <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-y-auto hud-scrollbar pr-0.5">
         {activeWorkers.size > 0 && (
           <BracketFrame variant="crosshair" className="pointer-events-auto p-3 shrink-0">
-            <HudSectionTitle>Active Workers ({activeWorkers.size})</HudSectionTitle>
+            <HudSectionTitle>Active Neural Circuits ({activeWorkers.size})</HudSectionTitle>
             <div className="mt-2 space-y-1.5">
               {Array.from(activeWorkers.values())
                 .slice(0, 5)
-                .map((worker) => (
-                  <div key={worker.jobId} className="flex items-center gap-2 text-[11px]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                    <span className="text-amber-300 font-mono truncate">{worker.worker}</span>
-                    <span className="text-neutral-500 font-mono tabular-nums text-[10px] ml-auto shrink-0">
-                      {formatDuration(Date.now() - worker.startedAt)}
-                    </span>
-                  </div>
-                ))}
+                .map((circuit) => {
+                  const mapped = WORKER_CLINICAL_MAP[circuit.worker];
+                  return (
+                    <div key={circuit.jobId} className="flex items-center gap-2 text-[10.5px]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="text-[8px] font-mono uppercase px-1 py-px rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 shrink-0">
+                        {mapped?.region ?? "Cortex"}
+                      </span>
+                      <span className="text-slate-200 truncate">
+                        {mapped?.label ?? "Associative Cortical Relay"}
+                      </span>
+                      <span className="text-neutral-500 font-mono tabular-nums text-[9.5px] ml-auto shrink-0">
+                        {formatDuration(Date.now() - circuit.startedAt)}
+                      </span>
+                    </div>
+                  );
+                })}
             </div>
           </BracketFrame>
         )}

@@ -178,17 +178,17 @@ export default function AdapterEvolutionPanel() {
   return (
     <BracketFrame className="p-3 space-y-2.5">
       <div className="flex items-center justify-between">
-        <HudSectionTitle>Adapter Evolution</HudSectionTitle>
+        <HudSectionTitle>Synaptic Plasticity &amp; LTP</HudSectionTitle>
         <span className="text-[8px] font-mono" style={{ color: c(0.5) }}>
-          {adapterSnapshotHistory.length === 0 ? "no telemetry yet" : `${adapterSnapshotHistory.length} snapshots`}
+          {adapterSnapshotHistory.length === 0 ? "awaiting epochs" : `${adapterSnapshotHistory.length} epochs`}
         </span>
       </div>
 
-      {/* Norm trajectory chart */}
+      {/* Cortical synaptic weight trajectory chart */}
       <div>
         <div className="flex items-center justify-between mb-1">
           <span className="text-[8px] uppercase tracking-wider" style={{ color: c(0.55) }}>
-            Total Adapter Norm
+            Cortical Synaptic Weight Index
           </span>
           <span className="text-[9px] font-mono" style={{ color: c(0.85) }}>
             {formatNorm(currentNorm)}
@@ -197,19 +197,18 @@ export default function AdapterEvolutionPanel() {
         <svg
           width={NORM_TRAJECTORY_W}
           height={NORM_TRAJECTORY_H}
-          className="rounded"
+          className="rounded w-full"
+          viewBox={`0 0 ${NORM_TRAJECTORY_W} ${NORM_TRAJECTORY_H}`}
           style={{ background: c(0.04), border: `1px solid ${c(0.12)}` }}
         >
           {normTrajectory.path && (
             <>
-              {/* Range labels */}
               <text x={2} y={10} fontSize={7} fill={c(0.4)} fontFamily="monospace">
                 {formatNorm(normTrajectory.max)}
               </text>
               <text x={2} y={NORM_TRAJECTORY_H - 2} fontSize={7} fill={c(0.4)} fontFamily="monospace">
                 {formatNorm(normTrajectory.min)}
               </text>
-              {/* Trajectory line */}
               <path
                 d={normTrajectory.path}
                 fill="none"
@@ -218,7 +217,6 @@ export default function AdapterEvolutionPanel() {
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
-              {/* Sleep markers — visible cycles where consolidation happened */}
               {sleepMarkers.map((m, i) => (
                 <g key={i}>
                   <line
@@ -246,26 +244,27 @@ export default function AdapterEvolutionPanel() {
               textAnchor="middle"
               dominantBaseline="middle"
             >
-              awaiting first checkpoint
+              awaiting consolidation baseline
             </text>
           )}
         </svg>
       </div>
 
-      {/* Per-turn gradient bars colored by plasticity gate decision */}
+      {/* LTP induction events colored by cholinergic plasticity gate */}
       <div>
         <div className="flex items-center justify-between mb-1">
           <span className="text-[8px] uppercase tracking-wider" style={{ color: c(0.55) }}>
-            Recent Turns: |∇| × Gate
+            LTP Induction × ACh Gate
           </span>
           <span className="text-[9px] font-mono" style={{ color: c(0.7) }}>
-            max {formatNorm(turnBars.max)}
+            peak {formatNorm(turnBars.max)}
           </span>
         </div>
         <svg
           width={TURN_BARS_W}
           height={TURN_BARS_H}
-          className="rounded"
+          className="rounded w-full"
+          viewBox={`0 0 ${TURN_BARS_W} ${TURN_BARS_H}`}
           style={{ background: c(0.04), border: `1px solid ${c(0.12)}` }}
         >
           {turnBars.bars.map((bar, i) => (
@@ -279,7 +278,7 @@ export default function AdapterEvolutionPanel() {
               opacity={0.85}
             >
               <title>
-                |∇|={formatNorm(bar.norm)}
+                Δw={formatNorm(bar.norm)}
               </title>
             </rect>
           ))}
@@ -293,22 +292,22 @@ export default function AdapterEvolutionPanel() {
               textAnchor="middle"
               dominantBaseline="middle"
             >
-              no turns yet
+              no induction events yet
             </text>
           )}
         </svg>
         <div className="flex items-center gap-3 mt-1 text-[7px]" style={{ color: c(0.55) }}>
           <span className="flex items-center gap-1">
             <span className="inline-block w-2 h-2 rounded-sm" style={{ background: "#22c55e" }} />
-            fire {(gateDistribution.fire * 100).toFixed(0)}%
+            LTP fire {(gateDistribution.fire * 100).toFixed(0)}%
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block w-2 h-2 rounded-sm" style={{ background: c(0.3) }} />
-            suppress {(gateDistribution.suppress * 100).toFixed(0)}%
+            inhibited {(gateDistribution.suppress * 100).toFixed(0)}%
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block w-2 h-2 rounded-sm" style={{ background: "#f97316" }} />
-            habituate {(gateDistribution.habituate * 100).toFixed(0)}%
+            habituated {(gateDistribution.habituate * 100).toFixed(0)}%
           </span>
         </div>
       </div>
@@ -316,34 +315,34 @@ export default function AdapterEvolutionPanel() {
       {/* Counter strip */}
       <div className="grid grid-cols-2 gap-1.5 text-[8px]">
         <div className="rounded p-1.5" style={{ background: c(0.06), border: `1px solid ${c(0.1)}` }}>
-          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>turns</div>
+          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>stimulus events</div>
           <div className="text-base font-mono" style={{ color: c(0.95) }}>{formatCount(totalTurns)}</div>
         </div>
         <div className="rounded p-1.5" style={{ background: c(0.06), border: `1px solid ${c(0.1)}` }}>
-          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>thoughts</div>
+          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>endogenous ripples</div>
           <div className="text-base font-mono" style={{ color: c(0.95) }}>{formatCount(totalThoughts)}</div>
         </div>
         <div className="rounded p-1.5" style={{ background: c(0.06), border: `1px solid ${c(0.1)}` }}>
-          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>drift since checkpoint</div>
+          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>post-sleep drift</div>
           <div className="text-base font-mono" style={{ color: c(0.85) }}>{formatNorm(driftSinceLastCheckpoint)}</div>
         </div>
         <div className="rounded p-1.5" style={{ background: c(0.06), border: `1px solid ${c(0.1)}` }}>
-          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>last sleep</div>
+          <div className="uppercase tracking-wider" style={{ color: c(0.5) }}>last SWS replay</div>
           <div className="text-base font-mono" style={{ color: lastSleep ? "#a855f7" : c(0.4) }}>
             {lastSleep ? timeAgo(lastSleep.timestamp) : "—"}
           </div>
         </div>
       </div>
 
-      {/* Last turn summary */}
+      {/* Last synaptic induction event summary */}
       {lastTurn && (
         <div className="rounded p-1.5 text-[8px] font-mono" style={{ background: c(0.06), border: `1px solid ${c(0.1)}`, color: c(0.7) }}>
           <div className="flex items-center justify-between">
-            <span style={{ color: c(0.5) }}>last turn</span>
-            <span>{lastTurn.was_internal_thought ? "thought" : "external"}</span>
+            <span style={{ color: c(0.5) }}>last induction</span>
+            <span>{lastTurn.was_internal_thought ? "endogenous" : "sensory"}</span>
           </div>
           <div className="flex items-center justify-between mt-0.5">
-            <span style={{ color: c(0.5) }}>|∇| / lr / elig</span>
+            <span style={{ color: c(0.5) }}>Δw / gain / elig</span>
             <span>
               {formatNorm(lastTurn.gradient_norm)} / {lastTurn.learning_rate_applied.toExponential(1)} / {lastTurn.plasticity_eligibility.toFixed(2)}
             </span>

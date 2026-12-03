@@ -136,7 +136,7 @@ export default function CommandModal({
               className="text-[11px] font-medium tracking-[0.12em] uppercase"
               style={{ color: c(0.8) }}
             >
-              {label} Molly
+              {command === "wake" ? "Initiate Acquisition" : "Enter Standby"}
             </span>
           </div>
           <span className="text-[10px] font-mono" style={{ color: c(0.3) }}>

@@ -22,10 +22,10 @@ const LiveBrainMonitor = dynamic(
           </div>
           <div className="text-center space-y-1">
             <div className="text-xs font-mono tracking-[0.26em] uppercase text-cyan-300">
-              {"WINTERMUTE // MOLLY"}
+              WINTERMUTE · NEUROTELEMETRY
             </div>
             <div className="text-[11px] font-mono text-slate-500">
-              Synchronizing neural telemetry substrate...
+              Initializing electrophysiology &amp; neuroimaging workstation...
             </div>
           </div>
         </div>

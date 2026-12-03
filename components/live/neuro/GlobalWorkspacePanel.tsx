@@ -69,11 +69,13 @@ export default function GlobalWorkspacePanel() {
                 />
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[8px]" style={{ color: "#ffffff30" }}>Rule:</span>
-                <span className="text-[9px] font-mono text-neutral-400">{phenomenalBinding.binding_rule}</span>
+                <span className="text-[8px]" style={{ color: "#ffffff30" }}>Mechanism:</span>
+                <span className="text-[9px] font-mono text-neutral-400">
+                  {phenomenalBinding.binding_rule.replace(/_/g, " ")}
+                </span>
                 <span className="ml-auto">
                   <StatusBadge
-                    label={phenomenalBinding.content_admitted ? "admitted" : "filtered"}
+                    label={phenomenalBinding.content_admitted ? "admitted" : "gated"}
                     color={phenomenalBinding.content_admitted ? "#22c55e" : "#ef4444"}
                   />
                 </span>

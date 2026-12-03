@@ -151,6 +151,7 @@ function MetricBar({ label, value, color, warningThreshold }: {
 export default function CircadianPanel() {
   const circadian = useLiveStore((s) => s.circadianState);
   const homeostasis = useLiveStore((s) => s.homeostasisState);
+  const autonomic = useLiveStore((s) => s.autonomicBalance);
   const connected = useLiveStore((s) => s.mollyAwake);
 
   const online = connected && (circadian !== null || homeostasis !== null);
@@ -162,14 +163,15 @@ export default function CircadianPanel() {
   };
   const mode = homeostasis?.mode ?? "homeostatic";
   const modeStyle = modeColors[mode] ?? modeColors.homeostatic;
+  const allostaticLoad = autonomic?.allostatic_load ?? homeostasis?.error_rate ?? 0.15;
 
   return (
     <BracketFrame variant="detail-3" className="p-3 flex flex-col overflow-hidden">
-      <HudSectionTitle>Circadian & Homeostasis</HudSectionTitle>
+      <HudSectionTitle>Circadian &amp; Homeostasis (SCN)</HudSectionTitle>
 
       {!online ? (
         <div className="mt-3 text-[10px] text-neutral-600">
-          {connected ? "Awaiting circadian data..." : "Offline"}
+          {connected ? "Awaiting SCN oscillator data..." : "Standby"}
         </div>
       ) : (
         <div className="mt-1 space-y-2">
@@ -184,21 +186,22 @@ export default function CircadianPanel() {
 
           {circadian && (
             <div className="space-y-1">
-              <MetricBar label="Alertness" value={circadian.alertness} color="#34d399" />
-              <MetricBar label="Sleep Press." value={circadian.homeostatic_sleep_pressure} color="#3b82f6" warningThreshold={0.8} />
+              <MetricBar label="Alertness (C)" value={circadian.alertness} color="#34d399" />
+              <MetricBar label="Sleep Press (S)" value={circadian.homeostatic_sleep_pressure} color="#3b82f6" warningThreshold={0.8} />
+              <MetricBar label="Sleep Prop." value={circadian.combined_sleep_propensity} color="#818cf8" warningThreshold={0.78} />
             </div>
           )}
 
-          {homeostasis && (
+          {(homeostasis || autonomic) && (
             <div className="pt-2 space-y-1.5" style={{ borderTop: "1px solid #ffffff08" }}>
               <div className="flex items-center gap-2">
-                <span className="text-[7px] uppercase tracking-wider" style={{ color: "#ffffff30" }}>Operating Mode</span>
+                <span className="text-[7px] uppercase tracking-wider" style={{ color: "#ffffff30" }}>Autonomic State</span>
                 <span className="text-[8px] font-bold px-2 py-0.5 rounded"
                   style={{ color: modeStyle.text, background: modeStyle.bg }}>
                   {modeStyle.label}
                 </span>
               </div>
-              <MetricBar label="CPU Usage" value={homeostasis.cpu_usage} color="#f59e0b" warningThreshold={0.85} />
+              <MetricBar label="Allostatic Load" value={allostaticLoad} color="#f59e0b" warningThreshold={0.75} />
             </div>
           )}
         </div>

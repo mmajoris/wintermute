@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { signOut } from "next-auth/react";
 import { useLiveStore } from "@/lib/live-store";
 import { useViewportStore } from "@/lib/viewport-store";
+import { synthesizeClinicalAssessment } from "@/lib/clinical-synthesis";
 import { useHudColor } from "@/components/ui/hud-theme";
 import HudFrame from "@/components/ui/HudFrame";
 import CommandModal from "./CommandModal";
@@ -27,7 +28,7 @@ function TopBarButton({
     <button
       onClick={onClick}
       title={title}
-      className="px-2.5 py-1 text-[10px] font-mono font-medium transition-all duration-150 rounded-md border"
+      className="px-2.5 py-1 text-[10px] font-mono font-medium transition-all duration-150 rounded-md border cursor-pointer"
       style={
         active
           ? {
@@ -48,40 +49,7 @@ function TopBarButton({
   );
 }
 
-function RateSparkline({ rate }: { rate: number }) {
-  const c = useHudColor();
-  const [samples, setSamples] = useState<number[]>(() => new Array(18).fill(0));
-
-  useEffect(() => {
-    setSamples((prev) => [...prev.slice(1), rate]);
-  }, [rate]);
-
-  const max = Math.max(4, ...samples);
-  const w = 44;
-  const h = 14;
-  const pts = samples
-    .map((v, i) => {
-      const x = (i / (samples.length - 1)) * w;
-      const y = h - 1.5 - (v / max) * (h - 3);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible">
-      <polyline
-        fill="none"
-        stroke={c(0.85)}
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={pts}
-      />
-    </svg>
-  );
-}
-
-type MollyState = "awake" | "asleep" | "unknown";
+type AcquisitionState = "awake" | "asleep" | "unknown";
 
 const VM_POLL_INTERVAL_MS = 10_000;
 const STALE_THRESHOLD_MS = 90_000;
@@ -94,8 +62,8 @@ interface VMStatusResponse {
   } | null;
 }
 
-function useMollyState(): { state: MollyState; loading: boolean } {
-  const [state, setState] = useState<MollyState>("unknown");
+function useAcquisitionState(): { state: AcquisitionState; loading: boolean } {
+  const [state, setState] = useState<AcquisitionState>("unknown");
   const [loading, setLoading] = useState(true);
   const mollyAwake = useLiveStore((s) => s.mollyAwake);
   const connected = useLiveStore((s) => s.connected);
@@ -147,7 +115,7 @@ function ConfirmCommandModal({
   const c = useHudColor();
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const label = command === "wake" ? "Wake" : "Sleep";
+  const label = command === "wake" ? "Start Acquisition" : "Standby / Sleep";
   const accentColor = command === "wake" ? "#22c55e" : "#f59e0b";
   const valid = input.toLowerCase().trim() === "confirm";
 
@@ -186,7 +154,7 @@ function ConfirmCommandModal({
             </span>
           </div>
           <p className="text-[12px] leading-relaxed mb-4 text-slate-300/80">
-            Are you absolutely sure you want to initiate the{" "}
+            Are you sure you want to initiate the{" "}
             <strong style={{ color: accentColor }}>{label}</strong> sequence? Type{" "}
             <span className="font-mono" style={{ color: c(0.9) }}>
               confirm
@@ -237,50 +205,6 @@ function ConfirmCommandModal({
   );
 }
 
-function MollyControls({
-  state,
-  loading,
-  onCommand,
-}: {
-  state: MollyState;
-  loading: boolean;
-  onCommand: (command: CommandType) => void;
-}) {
-  const [confirming, setConfirming] = useState<CommandType | null>(null);
-
-  if (loading) {
-    return <span className="text-[10px] font-mono text-neutral-600 animate-pulse px-1">···</span>;
-  }
-
-  const command: CommandType = state === "awake" ? "sleep" : "wake";
-  const isWake = command === "wake";
-
-  return (
-    <>
-      <button
-        onClick={() => setConfirming(command)}
-        className={`px-2 py-1 text-[10px] font-mono font-medium border rounded-md transition-all ${
-          isWake
-            ? "text-emerald-400/85 hover:text-emerald-300 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.14] border-emerald-500/25"
-            : "text-amber-400/85 hover:text-amber-300 bg-amber-500/[0.06] hover:bg-amber-500/[0.14] border-amber-500/25"
-        }`}
-      >
-        {isWake ? "Wake" : "Sleep"}
-      </button>
-      {confirming && (
-        <ConfirmCommandModal
-          command={confirming}
-          onConfirm={() => {
-            setConfirming(null);
-            onCommand(confirming);
-          }}
-          onCancel={() => setConfirming(null)}
-        />
-      )}
-    </>
-  );
-}
-
 export default function LiveTopBar({
   atlasOpen,
   onToggleAtlas,
@@ -295,10 +219,73 @@ export default function LiveTopBar({
   onOpenSearch: () => void;
 }) {
   const c = useHudColor();
-  const eventsPerSecond = useLiveStore((s) => s.eventsPerSecond);
-  const emotionalState = useLiveStore((s) => s.emotionalState);
-  const lastThoughtTick = useLiveStore((s) => s.lastThoughtTick);
+
   const connected = useLiveStore((s) => s.connected);
+  const mollyAwake = useLiveStore((s) => s.mollyAwake);
+  const oscillationState = useLiveStore((s) => s.oscillationState);
+  const phenomenalBinding = useLiveStore((s) => s.phenomenalBinding);
+  const networkSwitch = useLiveStore((s) => s.networkSwitch);
+  const circadianState = useLiveStore((s) => s.circadianState);
+  const autonomicBalance = useLiveStore((s) => s.autonomicBalance);
+  const hpaAxisState = useLiveStore((s) => s.hpaAxisState);
+  const neurochemistryState = useLiveStore((s) => s.neurochemistryState);
+  const dopamineState = useLiveStore((s) => s.dopamineState);
+  const dopamineLevel = useLiveStore((s) => s.dopamineLevel);
+  const affectCircuits = useLiveStore((s) => s.affectCircuits);
+  const emotionalState = useLiveStore((s) => s.emotionalState);
+  const accState = useLiveStore((s) => s.accState);
+  const pfcRegulation = useLiveStore((s) => s.pfcRegulation);
+  const bnstState = useLiveStore((s) => s.bnstState);
+  const vigilanceState = useLiveStore((s) => s.vigilanceState);
+  const cognitiveFatigue = useLiveStore((s) => s.cognitiveFatigue);
+  const lastThalamicGate = useLiveStore((s) => s.lastThalamicGate);
+  const homeostasisState = useLiveStore((s) => s.homeostasisState);
+
+  const assessment = useMemo(
+    () =>
+      synthesizeClinicalAssessment({
+        mollyAwake,
+        oscillationState,
+        phenomenalBinding,
+        networkSwitch,
+        circadianState,
+        autonomicBalance,
+        hpaAxisState,
+        neurochemistryState,
+        dopamineState,
+        dopamineLevel,
+        affectCircuits,
+        emotionalState,
+        accState,
+        pfcRegulation,
+        bnstState,
+        vigilanceState,
+        cognitiveFatigue,
+        lastThalamicGate,
+        homeostasisState,
+      }),
+    [
+      mollyAwake,
+      oscillationState,
+      phenomenalBinding,
+      networkSwitch,
+      circadianState,
+      autonomicBalance,
+      hpaAxisState,
+      neurochemistryState,
+      dopamineState,
+      dopamineLevel,
+      affectCircuits,
+      emotionalState,
+      accState,
+      pfcRegulation,
+      bnstState,
+      vigilanceState,
+      cognitiveFatigue,
+      lastThalamicGate,
+      homeostasisState,
+    ],
+  );
 
   const leftRailOpen = useViewportStore((s) => s.leftRailOpen);
   const rightRailOpen = useViewportStore((s) => s.rightRailOpen);
@@ -309,8 +296,22 @@ export default function LiveTopBar({
   const toggleZenMode = useViewportStore((s) => s.toggleZenMode);
   const toggleSimulation = useViewportStore((s) => s.toggleSimulation);
 
-  const { state: mollyState, loading: mollyLoading } = useMollyState();
+  const { state: acqState, loading: acqLoading } = useAcquisitionState();
   const [activeCommand, setActiveCommand] = useState<CommandType | null>(null);
+  const [confirmingCmd, setConfirmingCmd] = useState<CommandType | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpen]);
 
   const handleCommand = useCallback(async (command: CommandType) => {
     setActiveCommand(command);
@@ -325,39 +326,43 @@ export default function LiveTopBar({
     }
   }, []);
 
-  const moodLabel = emotionalState?.mood ?? "Standby";
-  const moodValence = emotionalState?.valence ?? 0;
-  const moodColor =
-    moodValence > 0.25 ? "#34d399" : moodValence < -0.25 ? "#f87171" : "#fbbf24";
-
-  const isSim = simulationActive && !connected;
-  const dotColor = isSim
-    ? "#a78bfa"
-    : mollyState === "awake"
+  const isPlayback = simulationActive && !connected;
+  const dotColor = isPlayback
+    ? "#38bdf8"
+    : acqState === "awake" || mollyAwake
       ? "#22c55e"
-      : mollyState === "asleep"
-        ? "#ef4444"
+      : acqState === "asleep"
+        ? "#60a5fa"
         : "#f59e0b";
 
-  const statusLabel = isSim
-    ? "SIMULATED"
-    : mollyState === "awake"
-      ? "ONLINE"
-      : mollyState === "asleep"
-        ? "SLEEPING"
+  const statusLabel = isPlayback
+    ? "PLAYBACK"
+    : acqState === "awake" || mollyAwake
+      ? "ACQUIRING"
+      : acqState === "asleep"
+        ? "SLEEP"
         : "STANDBY";
+
+  const cortisolPct = Math.round(
+    (hpaAxisState?.cortisol ?? neurochemistryState?.cortisol ?? 0) * 100,
+  );
+  const vagalPct = Math.round(
+    (autonomicBalance?.vagal_tone ?? autonomicBalance?.parasympathetic_tone ?? 0.65) * 100,
+  );
+
+  const nextPowerCmd: CommandType = acqState === "awake" ? "sleep" : "wake";
 
   return (
     <>
       <header
-        className="wm-glass rounded-xl w-full px-3.5 py-2 flex items-center justify-between gap-3"
+        className="wm-glass rounded-xl w-full px-3.5 py-2 flex items-center justify-between gap-3 relative"
         style={{ border: `1px solid ${c(0.22)}` }}
       >
-        {/* Left: Brand & Consciousness Status */}
+        {/* Left: Clinical Telemetry Identity & Acquisition Status */}
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <span className="relative flex items-center justify-center w-3 h-3">
-              {(mollyState === "awake" || isSim) && (
+              {(acqState === "awake" || mollyAwake || isPlayback) && (
                 <span
                   className="absolute inset-0 rounded-full wm-pulse-ring"
                   style={{ backgroundColor: dotColor }}
@@ -378,9 +383,9 @@ export default function LiveTopBar({
               >
                 WINTERMUTE
               </span>
-              <span className="text-[10px] font-mono text-neutral-600">{"//"}</span>
+              <span className="text-[10px] font-mono text-neutral-600">·</span>
               <span className="text-[10px] font-mono tracking-[0.14em] text-slate-300 uppercase">
-                MOLLY
+                NEUROTELEMETRY
               </span>
             </div>
           </div>
@@ -397,72 +402,71 @@ export default function LiveTopBar({
           </span>
         </div>
 
-        {/* Center: Live Telemetry Strip */}
-        <div className="hidden lg:flex items-center gap-3.5 shrink-0">
-          <div className="flex items-center gap-2">
-            <RateSparkline rate={eventsPerSecond} />
-            <div className="flex items-baseline gap-1">
-              <span
-                className="text-[11px] font-mono font-medium tabular-nums"
-                style={{ color: c(0.95) }}
-              >
-                {eventsPerSecond.toFixed(1)}
+        {/* Center: Live Clinical Neurophysiology Telemetry Strip */}
+        <div className="hidden lg:flex items-center gap-3 shrink-0 font-mono">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: assessment.vigilanceColor }}
+            />
+            <span className="text-[10px] font-semibold" style={{ color: assessment.vigilanceColor }}>
+              {assessment.vigilanceCode}
+            </span>
+            {mollyAwake && (
+              <span className="text-[10px] text-slate-300 tabular-nums">
+                {assessment.qeeg.pdrHz.toFixed(1)} Hz
               </span>
-              <span className="text-[9px] font-mono text-neutral-500">EV/S</span>
-            </div>
+            )}
           </div>
 
-          {lastThoughtTick && (
+          <div className="w-px h-3.5 bg-white/[0.08]" />
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[9px] text-neutral-500 uppercase">NET</span>
+            <span className="text-[10px] font-semibold" style={{ color: assessment.networkColor }}>
+              {assessment.networkCode}
+            </span>
+          </div>
+
+          {mollyAwake && (
             <>
               <div className="w-px h-3.5 bg-white/[0.08]" />
               <div className="flex items-center gap-1.5">
-                <span className="text-[9px] font-mono text-neutral-500 uppercase">Mood</span>
-                <span className="text-[11px] font-medium capitalize" style={{ color: moodColor }}>
-                  {moodLabel}
+                <span className="text-[9px] text-neutral-500 uppercase">VAGAL</span>
+                <span className="text-[10px] tabular-nums" style={{ color: assessment.autonomicColor }}>
+                  {vagalPct}%
                 </span>
               </div>
+
               <div className="w-px h-3.5 bg-white/[0.08]" />
               <div className="flex items-center gap-1.5">
-                <span className="text-[9px] font-mono text-neutral-500 uppercase">Energy</span>
-                <div className="w-12 h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.round((lastThoughtTick.energy ?? 0) * 100)}%`,
-                      background: "linear-gradient(90deg, #818cf8, #c084fc)",
-                    }}
-                  />
-                </div>
-                <span className="text-[10.5px] font-mono tabular-nums text-purple-300">
-                  {((lastThoughtTick.energy ?? 0) * 100).toFixed(0)}%
+                <span className="text-[9px] text-neutral-500 uppercase">CORT</span>
+                <span
+                  className="text-[10px] tabular-nums"
+                  style={{ color: assessment.stressColor }}
+                >
+                  {cortisolPct}%
+                </span>
+              </div>
+
+              <div className="w-px h-3.5 bg-white/[0.08]" />
+              <div className="flex items-center gap-1.5">
+                <span className="text-[9px] text-neutral-500 uppercase">E/I</span>
+                <span className="text-[10px] text-amber-300 tabular-nums">
+                  {assessment.qeeg.meanEiRatio.toFixed(2)}
                 </span>
               </div>
             </>
           )}
         </div>
 
-        {/* Right: Controls & Navigation */}
+        {/* Right: Clinical Views & Discreet Workstation Popover */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Synthetic Simulation Mode toggle */}
-          {!connected && (
-            <TopBarButton
-              label={simulationActive ? "Sim · ON" : "Simulate"}
-              active={simulationActive}
-              accent="#a78bfa"
-              onClick={toggleSimulation}
-              title="Toggle synthetic neural telemetry simulation when VM is offline"
-            />
-          )}
-
-          <MollyControls state={mollyState} loading={mollyLoading} onCommand={handleCommand} />
-
-          <div className="w-px h-3.5 bg-white/[0.08] mx-0.5" />
-
           {/* Command Palette trigger */}
           <button
             onClick={onOpenSearch}
-            title="Neural Command Palette (⌘K)"
-            className="px-2 py-1 text-[10px] font-mono text-slate-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] rounded-md transition-all flex items-center gap-1.5"
+            title="Neuroanatomy & Command Search (⌘K)"
+            className="px-2 py-1 text-[10px] font-mono text-slate-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] rounded-md transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="11" cy="11" r="8" />
@@ -473,16 +477,16 @@ export default function LiveTopBar({
 
           <div className="w-px h-3.5 bg-white/[0.08] mx-0.5" />
 
-          {/* Drawer & Rail Toggles */}
-          <TopBarButton label="Atlas" active={atlasOpen} onClick={onToggleAtlas} />
-          <TopBarButton label="Arch" active={architectureOpen} onClick={onToggleArchitecture} title="Computational Architecture Sheet" />
+          {/* Drawer & Sheet Toggles */}
+          <TopBarButton label="Atlas" active={atlasOpen} onClick={onToggleAtlas} title="Clinical Neuroanatomy Dossier" />
+          <TopBarButton label="Circuits" active={architectureOpen} onClick={onToggleArchitecture} title="Functional Neuroanatomy Hierarchy" />
 
           {/* Panel Layout Icons */}
           <div className="flex items-center gap-0.5 bg-white/[0.025] border border-white/[0.07] rounded-md p-0.5">
             <button
               onClick={toggleLeftRail}
               title="Toggle Left Telemetry Rail"
-              className="w-6 h-6 rounded flex items-center justify-center transition-all"
+              className="w-6 h-6 rounded flex items-center justify-center transition-all cursor-pointer"
               style={{
                 color: leftRailOpen ? c(0.95) : "rgba(148,163,184,0.45)",
                 background: leftRailOpen ? c(0.14) : "transparent",
@@ -495,8 +499,8 @@ export default function LiveTopBar({
             </button>
             <button
               onClick={toggleZenMode}
-              title="Zen Fullscreen Brain Mode (H)"
-              className="w-6 h-6 rounded flex items-center justify-center transition-all"
+              title="Fullscreen 3D Viewport (H)"
+              className="w-6 h-6 rounded flex items-center justify-center transition-all cursor-pointer"
               style={{
                 color: zenMode ? "#f8fafc" : "rgba(148,163,184,0.5)",
                 background: zenMode ? c(0.22) : "transparent",
@@ -509,7 +513,7 @@ export default function LiveTopBar({
             <button
               onClick={toggleRightRail}
               title="Toggle Right Telemetry Rail"
-              className="w-6 h-6 rounded flex items-center justify-center transition-all"
+              className="w-6 h-6 rounded flex items-center justify-center transition-all cursor-pointer"
               style={{
                 color: rightRailOpen ? c(0.95) : "rgba(148,163,184,0.45)",
                 background: rightRailOpen ? c(0.14) : "transparent",
@@ -522,37 +526,98 @@ export default function LiveTopBar({
             </button>
           </div>
 
-          <div className="w-px h-3.5 bg-white/[0.08] mx-0.5 hidden xl:block" />
+          {/* Discreet Workstation Controls Popover (Acquisition, Baseline Signal, Sign Out) */}
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              title="Workstation Controls"
+              className="w-7 h-7 rounded-md flex items-center justify-center border border-white/[0.08] bg-white/[0.025] hover:bg-white/[0.08] text-slate-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
 
-          <a
-            href="/about"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden xl:inline-block px-2 py-1 text-[10px] font-mono text-neutral-500 hover:text-slate-200 transition-colors"
-          >
-            About
-          </a>
-          <button
-            onClick={async () => {
-              try {
-                await fetch("/api/passkey?a=logout", { method: "POST" });
-              } catch {
-                /* ignore */
-              }
-              try {
-                await signOut({ redirect: false });
-              } catch {
-                /* ignore */
-              }
-              const isPasskeyHost = window.location.hostname.endsWith(".fatal3rr.com");
-              window.location.href = isPasskeyHost ? "/_auth/" : "/login";
-            }}
-            className="px-2 py-1 text-[10px] font-mono text-neutral-500 hover:text-red-400 transition-colors"
-          >
-            Logout
-          </button>
+            {menuOpen && (
+              <div
+                className="absolute right-0 mt-2 w-56 rounded-xl wm-glass p-2 z-50 space-y-1 shadow-2xl"
+                style={{ border: `1px solid ${c(0.25)}` }}
+              >
+                <div className="px-2 py-1 text-[8.5px] font-mono uppercase tracking-[0.14em] text-slate-500">
+                  Acquisition Workstation
+                </div>
+
+                {!connected && (
+                  <button
+                    onClick={() => {
+                      toggleSimulation();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[10.5px] font-mono flex items-center justify-between hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    style={{ color: simulationActive ? "#38bdf8" : "#cbd5e1" }}
+                  >
+                    <span>Calibration Playback</span>
+                    <span className="text-[9px] uppercase">
+                      {simulationActive ? "ON" : "OFF"}
+                    </span>
+                  </button>
+                )}
+
+                {!acqLoading && (
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmingCmd(nextPowerCmd);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[10.5px] font-mono flex items-center justify-between hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    style={{ color: nextPowerCmd === "wake" ? "#34d399" : "#fbbf24" }}
+                  >
+                    <span>{nextPowerCmd === "wake" ? "Initiate Acquisition" : "Enter Standby / Sleep"}</span>
+                    <span className="text-[9px] uppercase opacity-75">
+                      {nextPowerCmd === "wake" ? "WAKE" : "SLEEP"}
+                    </span>
+                  </button>
+                )}
+
+                <div className="h-px bg-white/[0.07] my-1" />
+
+                <button
+                  onClick={async () => {
+                    try {
+                      await fetch("/api/passkey?a=logout", { method: "POST" });
+                    } catch {
+                      /* ignore */
+                    }
+                    try {
+                      await signOut({ redirect: false });
+                    } catch {
+                      /* ignore */
+                    }
+                    const isPasskeyHost = window.location.hostname.endsWith(".fatal3rr.com");
+                    window.location.href = isPasskeyHost ? "/_auth/" : "/login";
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-[10.5px] font-mono text-rose-400/90 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                >
+                  Lock Workstation (Sign Out)
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
+
+      {confirmingCmd && (
+        <ConfirmCommandModal
+          command={confirmingCmd}
+          onConfirm={() => {
+            const cmd = confirmingCmd;
+            setConfirmingCmd(null);
+            handleCommand(cmd);
+          }}
+          onCancel={() => setConfirmingCmd(null)}
+        />
+      )}
 
       {activeCommand && (
         <CommandModal

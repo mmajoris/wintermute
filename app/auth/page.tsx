@@ -181,14 +181,14 @@ function PasskeyGateInner() {
           </div>
           <div>
             <div className="font-mono text-[10px] tracking-[0.22em] uppercase text-cyan-400/80">
-              {"WINTERMUTE // MOLLY"}
+              WINTERMUTE · NEUROTELEMETRY
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-white mt-0.5">
               {isInvalidInvite
                 ? "Invite Unavailable"
                 : isEnrolling
                   ? `Welcome, ${inviteInfo?.label}`
-                  : "Neural Interface Access"}
+                  : "Workstation Access"}
             </h1>
           </div>
         </div>

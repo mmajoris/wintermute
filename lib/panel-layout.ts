@@ -9,32 +9,33 @@ export interface PanelDef {
 }
 
 export const PANEL_REGISTRY: PanelDef[] = [
-  { id: "vitals", label: "System Vitals" },
-  { id: "synaptic-activity", label: "Synaptic Activity" },
-  { id: "cognitive-state", label: "Cognitive State" },
-  { id: "regions", label: "Neural Regions" },
-  { id: "radial", label: "NT Radial" },
-  { id: "neurochemistry", label: "Neurochemistry" },
-  { id: "traces", label: "Signal Traces" },
-  { id: "events", label: "Event Stream" },
-  { id: "eeg-display", label: "EEG Monitor" },
-  { id: "brain-topo", label: "qEEG Topography" },
+  { id: "clinical-status", label: "Bedside Clinical Status" },
+  { id: "vitals", label: "Neurophysiological Vitals" },
+  { id: "synaptic-activity", label: "Synaptic Firing Density" },
+  { id: "cognitive-state", label: "Active Cortical Circuits" },
+  { id: "regions", label: "Anatomical ROIs" },
+  { id: "radial", label: "Neurotransmitter Balance" },
+  { id: "neurochemistry", label: "Neurochemistry & Assay" },
+  { id: "traces", label: "Neuromodulator Traces" },
+  { id: "events", label: "Electrophysiology Log" },
+  { id: "eeg-display", label: "EEG Bipolar Monitor" },
+  { id: "brain-topo", label: "qEEG Scalp Topography" },
   { id: "hpa-stress", label: "HPA Axis & Stress" },
-  { id: "affect-circuits", label: "Affect Circuits" },
-  { id: "dopamine-system", label: "Dopamine System" },
+  { id: "affect-circuits", label: "Affective Circuits" },
+  { id: "dopamine-system", label: "Mesolimbic Dopamine" },
   { id: "circadian-rhythm", label: "Circadian & Homeostasis" },
   { id: "cortical-cognitive", label: "Cognitive & Memory" },
-  { id: "mri-viewer", label: "MRI Scan" },
-  { id: "ct-scan", label: "CT Scan" },
-  { id: "pet-scan", label: "PET Scan" },
-  { id: "fmri-bold", label: "fMRI BOLD" },
-  { id: "study-browser", label: "Scan Studies" },
-  { id: "global-workspace", label: "Global Workspace" },
+  { id: "mri-viewer", label: "Structural MRI" },
+  { id: "ct-scan", label: "Head CT" },
+  { id: "pet-scan", label: "Molecular PET" },
+  { id: "fmri-bold", label: "fMRI BOLD Contrast" },
+  { id: "study-browser", label: "Imaging Studies" },
+  { id: "global-workspace", label: "Global Workspace & SN" },
   { id: "executive-control", label: "Executive Control" },
-  { id: "decision-strategy", label: "Decision & Strategy" },
-  { id: "social-brain", label: "Social Brain" },
-  { id: "cerebellar-system", label: "Cerebellar System" },
-  { id: "adapter-evolution", label: "Adapter Evolution" },
+  { id: "decision-strategy", label: "Basal Ganglia & Value" },
+  { id: "social-brain", label: "Social & Mentalizing" },
+  { id: "cerebellar-system", label: "Cerebellar Forward Model" },
+  { id: "adapter-evolution", label: "Synaptic Plasticity & LTP" },
 ];
 
 export function getPanelLabel(id: string): string {
@@ -63,25 +64,25 @@ const DEFAULT_LAYOUT: SidebarLayout = {
   left: [
     {
       id: "default",
-      label: "Default",
-      icon: "grid",
-      panels: ["vitals", "synaptic-activity", "cognitive-state", "regions"],
+      label: "Clinical",
+      icon: "medical",
+      panels: ["clinical-status", "vitals", "regions"],
     },
     {
-      id: "neuro",
-      label: "Neuro",
+      id: "limbic",
+      label: "Limbic",
       icon: "brain",
       panels: ["affect-circuits", "hpa-stress", "dopamine-system", "adapter-evolution"],
     },
     {
-      id: "higher",
-      label: "Higher",
+      id: "executive",
+      label: "Executive",
       icon: "hierarchy",
-      panels: ["executive-control", "decision-strategy", "social-brain"],
+      panels: ["executive-control", "decision-strategy", "social-brain", "global-workspace"],
     },
     {
-      id: "imaging",
-      label: "Imaging",
+      id: "structural",
+      label: "Structural",
       icon: "layers",
       panels: ["mri-viewer", "ct-scan"],
     },
@@ -89,33 +90,27 @@ const DEFAULT_LAYOUT: SidebarLayout = {
   right: [
     {
       id: "default",
-      label: "Default",
-      icon: "grid",
-      panels: ["radial", "neurochemistry", "traces", "events"],
-    },
-    {
-      id: "eeg",
-      label: "EEG",
+      label: "EEG / Assay",
       icon: "waveform",
-      panels: ["eeg-display", "brain-topo"],
+      panels: ["eeg-display", "neurochemistry", "events"],
     },
     {
-      id: "clinical",
-      label: "Clinical",
-      icon: "medical",
-      panels: ["circadian-rhythm", "cortical-cognitive"],
+      id: "qeeg",
+      label: "qEEG",
+      icon: "grid",
+      panels: ["brain-topo", "radial", "traces"],
     },
     {
       id: "functional",
       label: "Functional",
       icon: "crosshair",
-      panels: ["pet-scan", "fmri-bold"],
+      panels: ["fmri-bold", "pet-scan"],
     },
     {
-      id: "systems",
-      label: "Systems",
+      id: "circadian",
+      label: "Circadian",
       icon: "network",
-      panels: ["global-workspace", "cerebellar-system"],
+      panels: ["circadian-rhythm", "cortical-cognitive", "cerebellar-system"],
     },
     {
       id: "studies",
@@ -197,9 +192,9 @@ export const usePanelLayout = create<PanelLayoutStore>()(
     }),
     {
       name: "wintermute:panel-layout",
-      version: 7,
+      version: 8,
       migrate: (persisted: unknown, version: number) => {
-        if (version < 7) {
+        if (version < 8) {
           return DEFAULT_LAYOUT;
         }
         return persisted as PanelLayoutStore;

@@ -333,7 +333,7 @@ export default function ClinicalImageViewer({ open, onClose, initialModality = "
     fCtx.fillStyle = "#ffffffaa";
     fCtx.font = "bold 14px 'IBM Plex Mono', monospace";
     const headerDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" });
-    fCtx.fillText(`MOLLY — ${modality}${modality === "MRI" ? ` ${sequence}` : ""} — ${headerDate}`, margin + 4, 24);
+    fCtx.fillText(`SUBJECT 01 — ${modality}${modality === "MRI" ? ` ${sequence}` : ""} — ${headerDate}`, margin + 4, 24);
 
     for (let i = 0; i < totalSlices; i++) {
       const sIdx = sliceStep * (i + 1);
@@ -369,7 +369,7 @@ export default function ClinicalImageViewer({ open, onClose, initialModality = "
 
     const exportDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" });
     const link = document.createElement("a");
-    link.download = `MOLLY_${modality}_${sequence}_${exportDate.replace(/\//g, "-")}.png`;
+    link.download = `WINTERMUTE_${modality}_${sequence}_${exportDate.replace(/\//g, "-")}.png`;
     link.href = filmCanvas.toDataURL("image/png");
     link.click();
   }, [modality, sequence, windowCenter, windowWidth]);
@@ -589,17 +589,17 @@ export default function ClinicalImageViewer({ open, onClose, initialModality = "
 
         {/* ── DICOM-style metadata overlays ── */}
 
-        {/* Top-left: Patient info */}
+        {/* Top-left: Subject info */}
         <div className="absolute top-3 left-3 pointer-events-none" style={{ color: "#ffffff55", fontSize: 10, lineHeight: "14px" }}>
-          <div style={{ color: "#ffffffaa" }}>MOLLY</div>
-          <div>Synthetic Neural Architecture</div>
-          <div>DOB: 2024-01-15</div>
-          <div>ID: MOLLY-001</div>
+          <div style={{ color: "#ffffffaa" }}>SUBJECT 01</div>
+          <div>Neurophysiology Telemetry</div>
+          <div>Atlas: ICBM-152 MNI</div>
+          <div>ID: WM-001</div>
         </div>
 
         {/* Top-right: Scan info */}
         <div className="absolute top-3 right-3 text-right pointer-events-none" style={{ color: "#ffffff55", fontSize: 10, lineHeight: "14px" }}>
-          <div>nulltruth neuroimaging</div>
+          <div>WINTERMUTE NEUROIMAGING</div>
           <div>{dateStr} {timeStr}</div>
           <div>{modality}{modality === "MRI" ? ` ${sequence}` : modality === "CT" ? ` ${CT_PRESETS[ctPresetIdx].label}` : ""}</div>
           <div>{plane.toUpperCase()} · Slice {sliceIdx ?? "—"}/{range.max}</div>

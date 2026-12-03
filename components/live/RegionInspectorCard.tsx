@@ -5,9 +5,9 @@ import { useLiveStore } from "@/lib/live-store";
 import { useViewportStore } from "@/lib/viewport-store";
 import { useHudColor } from "@/components/ui/hud-theme";
 import { BRAIN_MODEL_REGISTRY } from "@/lib/brain-model-loader";
-import { getCollectionsForRegion, REGION_CENTERS } from "@/lib/collection-mapping";
+import { REGION_CENTERS } from "@/lib/collection-mapping";
 import { TRUE_MESH_CENTERS, getExplosionOffset } from "@/lib/brain-explosion";
-import { getDigitalEmbodiment } from "@/lib/digital-embodiment";
+import { getClinicalAnatomy } from "@/lib/clinical-neuroanatomy";
 
 export function HoverReadoutPill() {
   const hoveredRegionId = useLiveStore((s) => s.hoveredRegionId);
@@ -21,7 +21,7 @@ export function HoverReadoutPill() {
       : null;
 
   const intensity = region ? (regionActivity.get(region.id)?.intensity ?? 0) : 0;
-  const collections = region ? getCollectionsForRegion(region.id) : [];
+  const dossier = region ? getClinicalAnatomy(region.id) : null;
 
   return (
     <AnimatePresence>
@@ -47,8 +47,7 @@ export function HoverReadoutPill() {
               {region.name}
             </span>
             <span className="text-[9px] font-mono uppercase tracking-wider text-neutral-400">
-              {region.category}
-              {collections.length > 0 && ` · ${collections.length} col`}
+              {dossier ? dossier.network.split("·")[0].trim() : region.category}
             </span>
           </div>
           {intensity > 0.04 && (
@@ -66,7 +65,7 @@ export function HoverReadoutPill() {
             className="text-[8px] font-mono uppercase tracking-widest ml-0.5"
             style={{ color: c(0.55) }}
           >
-            CLICK TO INSPECT
+            INSPECT
           </span>
         </motion.div>
       )}
@@ -83,6 +82,7 @@ export default function RegionInspectorCard({
   const selectedRegionId = useLiveStore((s) => s.selectedRegionId);
   const selectRegion = useLiveStore((s) => s.selectRegion);
   const regionActivity = useLiveStore((s) => s.regionActivity);
+  const oscillationState = useLiveStore((s) => s.oscillationState);
   const hiddenRegionIds = useLiveStore((s) => s.hiddenRegionIds);
   const isolatedRegionId = useLiveStore((s) => s.isolatedRegionId);
   const hideRegion = useLiveStore((s) => s.hideRegion);
@@ -98,8 +98,7 @@ export default function RegionInspectorCard({
   if (!region || !selectedRegionId) return null;
 
   const intensity = regionActivity.get(selectedRegionId)?.intensity ?? 0;
-  const collections = getCollectionsForRegion(selectedRegionId);
-  const embodiment = getDigitalEmbodiment(selectedRegionId);
+  const dossier = getClinicalAnatomy(selectedRegionId);
   const isHidden = hiddenRegionIds.has(selectedRegionId);
   const isIsolated = isolatedRegionId === selectedRegionId;
   const baseCenter = TRUE_MESH_CENTERS[selectedRegionId] ?? REGION_CENTERS[selectedRegionId];
@@ -112,6 +111,11 @@ export default function RegionInspectorCard({
       ]
     : undefined;
 
+  // Match live Wilson-Cowan oscillator populations associated with this structure
+  const linkedOscillators = (dossier?.oscillatorPopIds ?? [])
+    .map((popId) => oscillationState?.populations.find((p) => p.id === popId))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
   return (
     <motion.div
       key={region.id}
@@ -119,7 +123,7 @@ export default function RegionInspectorCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 10, scale: 0.96 }}
       transition={{ type: "spring", stiffness: 420, damping: 32 }}
-      className="pointer-events-auto wm-glass rounded-xl overflow-hidden w-80 max-w-[calc(100vw-2rem)]"
+      className="pointer-events-auto wm-glass rounded-xl overflow-hidden w-84 max-w-[calc(100vw-2rem)]"
       style={{
         border: `1px solid ${region.color}45`,
         boxShadow: `0 16px 48px rgba(0,0,0,0.65), 0 0 28px ${region.color}18`,
@@ -134,7 +138,7 @@ export default function RegionInspectorCard({
       />
 
       <div className="p-3.5 space-y-2.5">
-        {/* Title row */}
+        {/* Title & Brodmann row */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -149,13 +153,8 @@ export default function RegionInspectorCard({
                 {region.name}
               </h3>
             </div>
-            <div className="flex items-center gap-1.5 mt-0.5 pl-4.5">
-              <span
-                className="text-[9px] font-mono uppercase tracking-[0.12em]"
-                style={{ color: `${region.color}` }}
-              >
-                {embodiment ? embodiment.layer : region.category}
-              </span>
+            <div className="mt-0.5 pl-4.5 text-[9px] font-mono text-slate-400 truncate">
+              {dossier ? dossier.brodmann : region.category}
             </div>
           </div>
 
@@ -164,8 +163,8 @@ export default function RegionInspectorCard({
               selectRegion(null);
               isolateRegion(null);
             }}
-            className="text-neutral-500 hover:text-white transition-colors p-1 rounded hover:bg-white/5"
-            title="Deselect region (Esc)"
+            className="text-neutral-500 hover:text-white transition-colors p-1 rounded hover:bg-white/5 cursor-pointer"
+            title="Deselect structure (Esc)"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -174,10 +173,10 @@ export default function RegionInspectorCard({
           </button>
         </div>
 
-        {/* Live firing meter */}
+        {/* Regional BOLD / Activation meter */}
         <div className="flex items-center gap-2">
-          <span className="text-[9px] font-mono uppercase tracking-wider text-neutral-500 w-14 shrink-0">
-            ACTIVITY
+          <span className="text-[8.5px] font-mono uppercase tracking-wider text-neutral-500 w-16 shrink-0">
+            BOLD / ACT
           </span>
           <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
             <div
@@ -197,60 +196,64 @@ export default function RegionInspectorCard({
           </span>
         </div>
 
-        {/* Molly Digital Embodiment semantics */}
-        {embodiment && (
+        {/* Clinical Neuroanatomy Dossier */}
+        {dossier && (
           <div
-            className="rounded-lg p-2.5 space-y-1"
+            className="rounded-lg p-2.5 space-y-1.5"
             style={{
               background: "rgba(255, 255, 255, 0.025)",
               border: "1px solid rgba(255, 255, 255, 0.06)",
             }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-medium text-slate-200">
-                {embodiment.role}
-              </span>
-              <span
-                className="text-[8px] font-mono px-1.5 py-0.5 rounded shrink-0"
-                style={{
-                  color: c(0.85),
-                  background: c(0.1),
-                }}
-              >
-                {embodiment.llmTier.split(" ")[0]}
-              </span>
+            <div className="text-[9px] font-mono" style={{ color: region.color }}>
+              {dossier.network}
             </div>
-            <p className="text-[10.5px] leading-relaxed text-slate-400">
-              {embodiment.digitalMeaning}
+            <p className="text-[10.5px] leading-relaxed text-slate-300">
+              {dossier.clinicalRole}
             </p>
-          </div>
-        )}
-
-        {/* Qdrant Collections */}
-        {collections.length > 0 && (
-          <div>
-            <div className="text-[8.5px] font-mono uppercase tracking-[0.14em] text-neutral-500 mb-1">
-              Qdrant Collections ({collections.length})
+            <div className="pt-1 border-t border-white/[0.06] text-[9px] font-mono text-slate-400">
+              <span className="text-slate-500">Vascular: </span>
+              {dossier.vascular}
             </div>
-            <div className="flex flex-wrap gap-1">
-              {collections.slice(0, 6).map((col) => (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {dossier.neurotransmitters.map((nt) => (
                 <span
-                  key={col}
-                  className="text-[9.5px] font-mono px-1.5 py-0.5 rounded"
+                  key={nt}
+                  className="text-[8.5px] font-mono px-1.5 py-0.5 rounded"
                   style={{
                     color: c(0.9),
                     background: c(0.08),
-                    border: `1px solid ${c(0.2)}`,
+                    border: `1px solid ${c(0.18)}`,
                   }}
                 >
-                  {col}
+                  {nt}
                 </span>
               ))}
-              {collections.length > 6 && (
-                <span className="text-[9px] font-mono text-neutral-500 self-center px-1">
-                  +{collections.length - 6} more
-                </span>
-              )}
+            </div>
+          </div>
+        )}
+
+        {/* Live Regional Wilson-Cowan Oscillators */}
+        {linkedOscillators.length > 0 && (
+          <div>
+            <div className="text-[8px] font-mono uppercase tracking-[0.14em] text-neutral-500 mb-1">
+              Regional Oscillators ({linkedOscillators.length})
+            </div>
+            <div className="space-y-1 max-h-24 overflow-y-auto hud-scrollbar pr-0.5">
+              {linkedOscillators.slice(0, 4).map((pop) => {
+                const ei = pop.inhibitory > 0.01 ? pop.excitatory / pop.inhibitory : 1;
+                return (
+                  <div
+                    key={pop.id}
+                    className="flex items-center justify-between px-2 py-1 rounded bg-white/[0.03] border border-white/[0.05] text-[9px] font-mono"
+                  >
+                    <span className="text-slate-200 uppercase">{pop.id.replace(/_/g, " ")}</span>
+                    <span className="text-emerald-300 tabular-nums">{pop.estimated_frequency_hz.toFixed(1)}Hz</span>
+                    <span className="text-sky-300 tabular-nums">A:{(pop.amplitude * 100).toFixed(0)}%</span>
+                    <span className="text-amber-300 tabular-nums">E/I {ei.toFixed(2)}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -260,7 +263,7 @@ export default function RegionInspectorCard({
           {center && (
             <button
               onClick={() => focusCameraOnPoint(center, 15)}
-              className="flex-1 px-2 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all hover:brightness-125"
+              className="flex-1 px-2 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all hover:brightness-125 cursor-pointer"
               style={{
                 color: c(0.95),
                 background: c(0.12),
@@ -272,7 +275,7 @@ export default function RegionInspectorCard({
           )}
           <button
             onClick={() => isolateRegion(isIsolated ? null : selectedRegionId)}
-            className="flex-1 px-2 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all"
+            className="flex-1 px-2 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all cursor-pointer"
             style={
               isIsolated
                 ? {
@@ -291,7 +294,7 @@ export default function RegionInspectorCard({
           </button>
           <button
             onClick={() => (isHidden ? unhideRegion(selectedRegionId) : hideRegion(selectedRegionId))}
-            className="px-2.5 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all"
+            className="px-2.5 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider transition-all cursor-pointer"
             style={
               isHidden
                 ? {
@@ -310,8 +313,8 @@ export default function RegionInspectorCard({
           </button>
           <button
             onClick={onOpenAtlas}
-            className="px-2.5 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] transition-all"
-            title="Open full anatomical & schema dossier in Atlas"
+            className="px-2.5 py-1.5 rounded-md text-[10px] font-mono uppercase tracking-wider text-slate-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] transition-all cursor-pointer"
+            title="Open Full Neuroanatomy Dossier"
           >
             Atlas
           </button>

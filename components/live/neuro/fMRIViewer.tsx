@@ -53,6 +53,8 @@ export default function FMRIViewer() {
   const maskRef = useRef<LoadedVolume | null>(null);
 
   const regionActivity = useLiveStore((s) => s.regionActivity);
+  const networkSwitch = useLiveStore((s) => s.networkSwitch);
+  const phenomenalBinding = useLiveStore((s) => s.phenomenalBinding);
   const connected = useLiveStore((s) => s.mollyAwake);
 
   useEffect(() => {
@@ -70,6 +72,11 @@ export default function FMRIViewer() {
   useEffect(() => {
     if (metaRef.current) setSliceIdx(getSliceRange(metaRef.current, plane).default);
   }, [plane]);
+
+  const activeNetwork =
+    networkSwitch?.to_network ??
+    (phenomenalBinding?.workspace_mode === "conversation" ? "CEN" : "DMN");
+  const antiCorr = networkSwitch?.anti_correlation_strength ?? 0.65;
 
   const renderSlice = useCallback(() => {
     const canvas = canvasRef.current;
@@ -90,6 +97,22 @@ export default function FMRIViewer() {
     const imgData = ctx.createImageData(width, height);
     const activityRegions = BRAIN_REGIONS_3D.filter((r) => r.storeId);
 
+    // Canonical MNI-152 functional network hubs (mm) for authentic signed DMN↔CEN BOLD contrast
+    const dmnSign = activeNetwork === "DMN" ? 0.52 : -0.45 * antiCorr;
+    const cenSign = activeNetwork === "CEN" ? 0.56 : -0.35 * antiCorr;
+    const networkHubs: Array<{ cx: number; cy: number; cz: number; r: number; sign: number }> = [
+      // DMN hubs: mPFC, PCC/precuneus, bilateral angular/TPJ
+      { cx: 0, cy: 52, cz: 8, r: 22, sign: dmnSign },
+      { cx: 0, cy: -52, cz: 26, r: 22, sign: dmnSign },
+      { cx: -46, cy: -62, cz: 28, r: 18, sign: dmnSign * 0.8 },
+      { cx: 46, cy: -62, cz: 28, r: 18, sign: dmnSign * 0.8 },
+      // CEN hubs: bilateral dlPFC (BA 9/46), bilateral posterior parietal (BA 7/40)
+      { cx: -42, cy: 32, cz: 30, r: 20, sign: cenSign },
+      { cx: 42, cy: 32, cz: 30, r: 20, sign: cenSign },
+      { cx: -40, cy: -52, cz: 46, r: 18, sign: cenSign * 0.85 },
+      { cx: 40, cy: -52, cz: 46, r: 18, sign: cenSign * 0.85 },
+    ];
+
     for (let py = 0; py < height; py++) {
       for (let px = 0; px < width; px++) {
         const i = px + py * width;
@@ -98,7 +121,7 @@ export default function FMRIViewer() {
 
         let boldSignal = 0;
         if (inBrain && connected) {
-          // Convert pixel to MNI coordinates
+          // Convert pixel to MNI coordinates (mx=L/R, my=Post/Ant, mz=Inf/Sup)
           let vx: number, vy: number, vz: number;
           switch (plane) {
             case "axial":
@@ -110,20 +133,31 @@ export default function FMRIViewer() {
           }
           const [mx, my, mz] = voxelToMni(vx, vy, vz, meta);
 
-          // Map MNI coords to brain model coords (~1:10 scale, offset)
+          // Map MNI coords to 3D brain model coords (x=L/R, y=Inf/Sup=mz, z=Post/Ant=my)
           const bx = mx / 12;
-          const by = my / 12 + 11;
-          const bz = mz / 12 - 0.5;
+          const by = mz / 12 + 11;
+          const bz = my / 12 - 0.5;
 
           for (const region of activityRegions) {
             const d = ellipsoidDist(
               bx, by, bz,
               region.center[0], region.center[1], region.center[2],
-              region.radii[0] * 1.5, region.radii[1] * 1.5, region.radii[2] * 1.5,
+              region.radii[0] * 1.45, region.radii[1] * 1.45, region.radii[2] * 1.45,
             );
             if (d < 1 && region.storeId) {
               const activity = regionActivity.get(region.storeId);
-              if (activity) boldSignal += activity.intensity * (1 - d);
+              if (activity) boldSignal += activity.intensity * (1 - d) * 0.72;
+            }
+          }
+
+          // Add signed DMN/CEN anti-correlated hemodynamic contrast directly in MNI space
+          for (const hub of networkHubs) {
+            const dx = (mx - hub.cx) / hub.r;
+            const dy = (my - hub.cy) / hub.r;
+            const dz = (mz - hub.cz) / hub.r;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < 1) {
+              boldSignal += hub.sign * (1 - d2);
             }
           }
         }
@@ -131,10 +165,10 @@ export default function FMRIViewer() {
         let r = bgV, g = bgV, b = bgV;
         const absBold = Math.abs(boldSignal);
         if (absBold > threshold && inBrain) {
-          const norm = Math.min(1, (absBold - threshold) / (1 - threshold));
+          const norm = Math.min(1, (absBold - threshold) / Math.max(0.05, 1 - threshold));
           const signed = boldSignal > 0 ? norm : -norm;
           const [ar, ag, ab] = activationColormap(signed);
-          const alpha = Math.min(0.85, norm);
+          const alpha = Math.min(0.86, norm);
           r = bgV * (1 - alpha) + ar * alpha;
           g = bgV * (1 - alpha) + ag * alpha;
           b = bgV * (1 - alpha) + ab * alpha;
@@ -149,7 +183,7 @@ export default function FMRIViewer() {
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [plane, sliceIdx, threshold, regionActivity, connected]);
+  }, [plane, sliceIdx, threshold, regionActivity, connected, activeNetwork, antiCorr]);
 
   useEffect(() => {
     if (!loading) renderSlice();
@@ -159,6 +193,22 @@ export default function FMRIViewer() {
   const range = meta ? getSliceRange(meta, plane) : { min: 0, max: 192, default: 96 };
   const currentSlice = sliceIdx ?? range.default;
 
+  const mniSliceLabel = (() => {
+    if (!meta) return "";
+    const midX = Math.round(meta.dims[0] / 2);
+    const midY = Math.round(meta.dims[1] / 2);
+    const midZ = Math.round(meta.dims[2] / 2);
+    const [mx, my, mz] =
+      plane === "axial"
+        ? voxelToMni(midX, midY, currentSlice, meta)
+        : plane === "sagittal"
+          ? voxelToMni(currentSlice, midY, midZ, meta)
+          : voxelToMni(midX, currentSlice, midZ, meta);
+    const axis = plane === "axial" ? "Z" : plane === "sagittal" ? "X" : "Y";
+    const val = plane === "axial" ? mz : plane === "sagittal" ? mx : my;
+    return `MNI ${axis}=${val >= 0 ? "+" : ""}${val.toFixed(0)}mm`;
+  })();
+
   const activeCount = connected
     ? Array.from(regionActivity.values()).filter((a) => a.intensity > threshold).length
     : 0;
@@ -166,9 +216,11 @@ export default function FMRIViewer() {
   return (
     <BracketFrame variant="detail-5" className="p-3 flex flex-col overflow-hidden">
       <HudSectionTitle>
-        fMRI — BOLD Activation
+        fMRI — BOLD Contrast ({activeNetwork})
         <span className="ml-auto flex items-center gap-2">
-          <span className="text-[7px] font-normal" style={{ color: connected ? "#34d399" : "#525252" }}>{connected ? `${activeCount} active` : "OFFLINE"}</span>
+          <span className="text-[7px] font-normal font-mono" style={{ color: connected ? "#34d399" : "#525252" }}>
+            {connected ? `${activeCount} ROIs` : "STANDBY"}
+          </span>
           <ExpandButton onClick={() => setClinicalOpen(true)} />
         </span>
       </HudSectionTitle>
@@ -177,17 +229,20 @@ export default function FMRIViewer() {
       <div className="flex items-center gap-1.5 mt-2 mb-1">
         {(["axial", "sagittal", "coronal"] as const).map((p) => (
           <button key={p} onClick={() => setPlane(p)}
-            className="text-[8px] uppercase px-1.5 py-0.5 rounded transition-colors"
+            className="text-[8px] uppercase px-1.5 py-0.5 rounded transition-colors cursor-pointer"
             style={{ color: plane === p ? "#ef4444" : "#525252", background: plane === p ? "#ef444415" : "transparent" }}>
             {p}
           </button>
         ))}
+        {mniSliceLabel && (
+          <span className="ml-auto text-[7.5px] font-mono text-white/45">{mniSliceLabel}</span>
+        )}
       </div>
 
       <div className="relative flex-1 flex items-center justify-center bg-black rounded overflow-hidden"
         style={{ minHeight: 260 }}>
         {loading ? (
-          <div className="text-[10px] text-neutral-600 animate-pulse">Loading atlas...</div>
+          <div className="text-[10px] text-neutral-600 animate-pulse">Loading ICBM-152 volume...</div>
         ) : (
           <canvas ref={canvasRef} className="max-w-full max-h-full"
             style={{ width: "100%", height: "100%", objectFit: "contain" }} />
@@ -204,8 +259,8 @@ export default function FMRIViewer() {
                 return <div key={i} className="flex-1" style={{ background: `rgb(${r},${g},${b})` }} />;
               })}
             </div>
-            <span className="absolute right-6 top-1 text-[5px] font-mono" style={{ color: "#ef444488" }}>+BOLD</span>
-            <span className="absolute right-6 bottom-7 text-[5px] font-mono" style={{ color: "#3b82f688" }}>−BOLD</span>
+            <span className="absolute right-6 top-1 text-[5.5px] font-mono" style={{ color: "#ef4444aa" }}>z +4.0</span>
+            <span className="absolute right-6 bottom-7 text-[5.5px] font-mono" style={{ color: "#3b82f6aa" }}>z −4.0</span>
           </>
         )}
       </div>

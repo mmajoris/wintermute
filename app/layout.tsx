@@ -3,9 +3,9 @@ import "./globals.css";
 import SessionProvider from "@/components/providers/SessionProvider";
 
 export const metadata: Metadata = {
-  title: "Wintermute — Neural Architecture Visualization",
+  title: "Wintermute — Clinical Neurophysiology & Functional Neuroimaging",
   description:
-    "Real-time visualization of cognitive architecture. Explore brain regions, monitor active processes, and observe the mind in motion.",
+    "Real-time multi-modal clinical neurotelemetry, 18-channel bipolar EEG, qEEG topography, neurochemical assay, and functional neuroimaging workstation.",
 };
 
 export default function RootLayout({

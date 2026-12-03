@@ -18,7 +18,7 @@ import type { BiologicalNode } from "@/lib/types";
 
 interface PaletteItem {
   id: string;
-  section: "Actions" | "Brain Regions & Collections";
+  section: "Actions" | "Anatomical Structures";
   title: string;
   subtitle?: string;
   badge?: string;
@@ -52,16 +52,16 @@ export default function LiveSearchOverlay({
       {
         id: "act-sim",
         section: "Actions",
-        title: vp.simulationActive ? "Stop Synthetic Mind Simulation" : "Launch Synthetic Mind Simulation",
-        subtitle: "Stream realistic Molly thought ticks, sparks, EEG & neurochemistry",
-        badge: "SIM",
-        color: "#a78bfa",
+        title: vp.simulationActive ? "Stop Calibration Baseline Signal" : "Run Calibration Baseline Signal",
+        subtitle: "Stream baseline 21-population EEG, autonomic & neurochemistry playback",
+        badge: "CAL",
+        color: "#38bdf8",
         run: () => vp.toggleSimulation(),
       },
       {
         id: "act-xray",
         section: "Actions",
-        title: vp.renderMode === "xray" ? "Switch to Volumetric Hologram Mode" : "Switch to X-Ray Deep-Structure Mode",
+        title: vp.renderMode === "xray" ? "Switch to Volumetric Render Mode" : "Switch to X-Ray Deep-Structure Mode",
         subtitle: "Ghost cortical shell to spotlight subcortical nuclei",
         badge: "X",
         color: "#38bdf8",
@@ -79,8 +79,8 @@ export default function LiveSearchOverlay({
       {
         id: "act-zen",
         section: "Actions",
-        title: vp.zenMode ? "Exit Zen Immersion Mode" : "Enter Zen Fullscreen Brain Mode",
-        subtitle: "Hide telemetry rails for uninterrupted 100% holographic viewport",
+        title: vp.zenMode ? "Exit Fullscreen Viewport" : "Enter Fullscreen 3D Viewport",
+        subtitle: "Hide telemetry rails for uninterrupted anatomical inspection",
         badge: "H",
         color: "#22d3ee",
         run: () => vp.toggleZenMode(),
@@ -89,7 +89,7 @@ export default function LiveSearchOverlay({
         id: "act-labels",
         section: "Actions",
         title: vp.showLabels ? "Hide 3D Anatomical Callouts" : "Show 3D Anatomical Callouts",
-        subtitle: "Floating leader-line region indicators in 3D space",
+        subtitle: "Floating leader-line structure indicators in 3D space",
         badge: "L",
         color: "#34d399",
         run: () => vp.setShowLabels(!vp.showLabels),
@@ -97,8 +97,8 @@ export default function LiveSearchOverlay({
       {
         id: "act-spin",
         section: "Actions",
-        title: vp.spinPaused ? "Resume Brain Orbital Rotation" : "Pause Brain Orbital Rotation",
-        subtitle: "Toggle continuous ambient turntable spin",
+        title: vp.spinPaused ? "Resume Anatomical Turntable" : "Pause Anatomical Turntable",
+        subtitle: "Toggle continuous orbital rotation",
         badge: "SPACE",
         color: "#fbbf24",
         run: () => vp.toggleSpinPaused(),
@@ -109,8 +109,8 @@ export default function LiveSearchOverlay({
       actions.push({
         id: "act-atlas",
         section: "Actions",
-        title: "Toggle Neural Atlas Dossier",
-        subtitle: "Inspect neuroanatomy, Qdrant collections & computational modules",
+        title: "Toggle Clinical Neuroanatomy Atlas",
+        subtitle: "Inspect Brodmann areas, vascular supply, receptors & local oscillators",
         badge: "ATLAS",
         color: "#6366f1",
         run: onToggleAtlas,
@@ -121,9 +121,9 @@ export default function LiveSearchOverlay({
       actions.push({
         id: "act-arch",
         section: "Actions",
-        title: "Toggle 7-Layer Computational Architecture Sheet",
-        subtitle: "Explore Molly's survival-to-consciousness module hierarchy",
-        badge: "ARCH",
+        title: "Toggle Functional Neuroanatomy Hierarchy",
+        subtitle: "Browse brainstem-to-cortical functional networks and nuclei",
+        badge: "CIRCUITS",
         color: "#8b5cf6",
         run: onToggleArchitecture,
       });
@@ -147,8 +147,8 @@ export default function LiveSearchOverlay({
       actions.push({
         id: `theme-${key}`,
         section: "Actions",
-        title: `HUD Spectrum: ${HUD_THEME_PRESETS[key].label}`,
-        subtitle: key === "reactive" ? "Dynamically adapts HUD accent to Molly's live emotional state" : "Apply HUD chromatic palette",
+        title: `Display Spectrum: ${HUD_THEME_PRESETS[key].label}`,
+        subtitle: key === "reactive" ? "Dynamically adapts display accent to live affective arousal" : "Apply clinical workstation palette",
         badge: "THEME",
         color: HUD_THEME_PRESETS[key].hex,
         run: () => vp.setThemePreset(key),
@@ -176,11 +176,9 @@ export default function LiveSearchOverlay({
             .slice(0, 12)
             .map((node: BiologicalNode) => ({
               id: `node-${node.id}`,
-              section: "Brain Regions & Collections",
+              section: "Anatomical Structures",
               title: node.name,
-              subtitle: node.schemaMapping
-                ? `${node.schemaMapping.collection} → ${node.schemaMapping.role}`
-                : node.description,
+              subtitle: node.description,
               badge: node.category,
               color: CATEGORY_COLORS[node.category] ?? "#6366f1",
               run: () => {
@@ -251,7 +249,7 @@ export default function LiveSearchOverlay({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search regions, Qdrant collections, camera views, themes, or actions..."
+            placeholder="Search brain structures, camera views, display themes, or workstation commands..."
             className="flex-1 bg-transparent text-[13px] text-white placeholder:text-slate-500 outline-none"
           />
           <kbd
