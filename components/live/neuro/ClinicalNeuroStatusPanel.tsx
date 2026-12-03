@@ -246,6 +246,28 @@ export default function ClinicalNeuroStatusPanel() {
         </div>
       </div>
 
+      {/* Live Phase-Locked Functional Connectivity (from Wilson-Cowan worker) */}
+      {mollyAwake && qeeg.activeConnections.length > 0 && (
+        <div className="pt-1 border-t border-white/[0.06] space-y-1">
+          <div className="text-[6.5px] font-mono uppercase tracking-wider text-white/40">
+            Phase-Locked Functional Links
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {qeeg.activeConnections.slice(0, 4).map((conn) => (
+              <span
+                key={`${conn.source}-${conn.target}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-400/20 text-[8px] font-mono text-cyan-200"
+              >
+                <span className="uppercase">{conn.source.replace(/_/g, " ")}</span>
+                <span className="text-cyan-400/60">↔</span>
+                <span className="uppercase">{conn.target.replace(/_/g, " ")}</span>
+                <span className="text-cyan-300/80 tabular-nums">{Math.round(conn.coherence * 100)}%</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Live Bedside Clinical Impression Note */}
       <div className="rounded bg-white/[0.025] border border-white/[0.07] p-2">
         <div className="text-[7px] font-mono uppercase tracking-widest text-white/40 mb-1">

@@ -110,7 +110,7 @@ export default function EEGDisplay() {
       eIdx++;
       instantSamples.set(
         id,
-        synthesizeElectrodeSample(proj, summary.mode, tSec, eIdx * 0.87),
+        synthesizeElectrodeSample(proj, summary.mode, tSec, eIdx * 0.87, summary.rippleActive),
       );
     }
 
@@ -245,6 +245,11 @@ export default function EEGDisplay() {
           {qeeg.spindleActive && (
             <span className="px-1 py-0.5 text-[7px] rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 font-mono">
               SPINDLES
+            </span>
+          )}
+          {qeeg.rippleActive && (
+            <span className="px-1 py-0.5 text-[7px] rounded bg-teal-500/20 text-teal-300 border border-teal-400/30 font-mono">
+              SWR
             </span>
           )}
           <span

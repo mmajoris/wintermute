@@ -806,6 +806,16 @@ export interface OscillationPopulationSnapshot {
   inhibitory: number;
   bound: boolean;
   coherence: number;
+  phase?: number;
+  activation?: number;
+  excitatory_synaptic?: number;
+  inhibitory_synaptic?: number;
+}
+
+export interface OscillationConnectionSnapshot {
+  source: string;
+  target: string;
+  coherence: number;
 }
 
 export interface OscillationStateEvent {
@@ -815,6 +825,10 @@ export interface OscillationStateEvent {
   global_coherence: number;
   mode: OscillationMode;
   gamma_cycle: number;
+  dominant_band?: string;
+  spindle_active?: boolean;
+  ripple_active?: boolean;
+  active_connections?: OscillationConnectionSnapshot[];
 }
 
 // ── Homeostasis State ────────────────────────────────────────────────────

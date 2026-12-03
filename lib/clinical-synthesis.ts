@@ -208,7 +208,7 @@ export function synthesizeClinicalAssessment(
   // 6. Synthesize Authentic Bedside Neurologist's Clinical Impression
   const rhythmDesc =
     vigilanceCode === "NREM-SWS"
-      ? `high-amplitude δ slowing (${(qeeg.bandPower.delta * 100).toFixed(0)}% rel. power)${qeeg.spindleActive ? " with 12–15 Hz TRN sleep spindles" : ""}`
+      ? `high-amplitude δ slowing (${(qeeg.bandPower.delta * 100).toFixed(0)}% rel. power)${qeeg.spindleActive ? " with 12–15 Hz TRN sleep spindles" : ""}${qeeg.rippleActive ? " and CA1 sharp-wave ripples" : ""}`
       : vigilanceCode === "REM"
         ? `desynchronized θ-dominant background (${(qeeg.bandPower.theta * 100).toFixed(0)}%) with preserved γ binding`
         : `well-organized ${qeeg.pdrHz.toFixed(1)} Hz posterior dominant rhythm (ADR ${qeeg.adr.toFixed(1)}, γ-coh ${(qeeg.globalCoherence * 100).toFixed(0)}%)`;

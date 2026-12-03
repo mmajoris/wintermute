@@ -14,6 +14,7 @@
  */
 
 import type {
+  OscillationConnectionSnapshot,
   OscillationPopulationSnapshot,
   OscillationStateEvent,
 } from "./brain-events";
@@ -266,6 +267,7 @@ export interface ProjectedElectrodeState {
   amplitude: number; // 0..1 normalized (1.0 ≈ 75 μV)
   coherence: number;
   eiRatio: number;
+  phaseRad: number;
   bound: boolean;
   bandPower: Record<EegBand, number>;
 }
@@ -280,6 +282,8 @@ export interface QuantitativeEegSummary {
   meanEiRatio: number;
   boundFraction: number;
   spindleActive: boolean; // TRN 12-15 Hz spindle activity in NREM
+  rippleActive: boolean; // CA1 80-150 Hz sharp-wave ripple burst in NREM
+  activeConnections: OscillationConnectionSnapshot[];
   mode: "waking" | "nrem" | "rem";
   electrodes: Map<string, ProjectedElectrodeState>;
 }
@@ -331,6 +335,8 @@ export function computeQuantitativeEeg(
     let weightedFreq = 0;
     let weightedCoh = 0;
     let weightedEi = 0;
+    let phaseCos = 0;
+    let phaseSin = 0;
     let anyBound = false;
 
     if (direct) {
@@ -339,6 +345,9 @@ export function computeQuantitativeEeg(
       weightedFreq = direct.estimated_frequency_hz;
       weightedCoh = direct.coherence;
       weightedEi = direct.inhibitory > 0.01 ? direct.excitatory / direct.inhibitory : 1;
+      const ph = direct.phase ?? 0;
+      phaseCos = Math.cos(ph);
+      phaseSin = Math.sin(ph);
       anyBound = direct.bound;
       localBands[classifyBand(direct.estimated_frequency_hz)] += direct.amplitude * direct.amplitude;
     } else if (pops.length > 0) {
@@ -351,6 +360,10 @@ export function computeQuantitativeEeg(
         weightedCoh += pop.coherence * weight;
         const ei = pop.inhibitory > 0.01 ? pop.excitatory / pop.inhibitory : 1;
         weightedEi += ei * weight;
+        if (typeof pop.phase === "number" && Number.isFinite(pop.phase)) {
+          phaseCos += Math.cos(pop.phase) * weight;
+          phaseSin += Math.sin(pop.phase) * weight;
+        }
         if (pop.bound) anyBound = true;
 
         // Distribute population energy across its primary frequency band + physiological harmonics
@@ -397,6 +410,7 @@ export function computeQuantitativeEeg(
         amplitude: amp,
         coherence: coh,
         eiRatio: ei,
+        phaseRad: Math.atan2(phaseSin, phaseCos),
         bound: anyBound,
         bandPower: localBands,
       });
@@ -411,6 +425,7 @@ export function computeQuantitativeEeg(
         amplitude: def.amp,
         coherence: osc?.global_coherence ?? 0.5,
         eiRatio: 1.0,
+        phaseRad: 0,
         bound: false,
         bandPower: { ...def.bands },
       });
@@ -473,9 +488,18 @@ export function computeQuantitativeEeg(
     cum += p;
   }
 
+  const hippo = popById.get("hippocampus");
   const spindleActive =
-    mode === "nrem" &&
-    Boolean(trn && trn.amplitude > 0.25 && trn.estimated_frequency_hz >= 11 && trn.estimated_frequency_hz <= 16);
+    typeof osc?.spindle_active === "boolean"
+      ? osc.spindle_active
+      : mode === "nrem" &&
+        Boolean(trn && trn.amplitude > 0.25 && trn.estimated_frequency_hz >= 11 && trn.estimated_frequency_hz <= 16);
+
+  const rippleActive =
+    typeof osc?.ripple_active === "boolean"
+      ? osc.ripple_active
+      : mode === "nrem" &&
+        Boolean(hippo && hippo.amplitude > 0.2 && hippo.estimated_frequency_hz >= 70);
 
   return {
     bandPower: globalBands,
@@ -487,6 +511,8 @@ export function computeQuantitativeEeg(
     meanEiRatio: eiCount > 0 ? eiSum / eiCount : 1.0,
     boundFraction: pops.length > 0 ? boundCount / SCALP_ELECTRODES_10_20.length : 0,
     spindleActive,
+    rippleActive,
+    activeConnections: osc?.active_connections ?? [],
     mode,
     electrodes,
   };
@@ -494,34 +520,43 @@ export function computeQuantitativeEeg(
 
 /**
  * Generates a realistic multi-band scalp EEG microvolt sample (-1..+1, where 1.0 ≈ 75 μV)
- * from a projected electrode's real Wilson-Cowan frequency, amplitude, coherence, and mode.
+ * from a projected electrode's real Wilson-Cowan frequency, phase, amplitude, coherence, and mode.
  */
 export function synthesizeElectrodeSample(
   proj: ProjectedElectrodeState,
   mode: "waking" | "nrem" | "rem",
   timeSec: number,
   seedOffset: number,
+  rippleActive = false,
 ): number {
   const bp = proj.bandPower;
   const ampScale = Math.max(0.18, Math.min(1.15, proj.amplitude * 1.15));
+  const ph = proj.phaseRad;
 
-  // True multi-band physiological composition scaled by real band power
-  const delta = Math.sin(timeSec * 2 * Math.PI * (1.8 + (seedOffset % 0.7)) + seedOffset) * bp.delta * 1.35;
-  const theta = Math.sin(timeSec * 2 * Math.PI * (6.1 + (seedOffset % 1.1)) + seedOffset * 1.7) * bp.theta * 1.05;
-  const alpha = Math.sin(timeSec * 2 * Math.PI * (10.2 + (seedOffset % 0.9)) + seedOffset * 2.3) * bp.alpha * 0.95;
-  const beta  = Math.sin(timeSec * 2 * Math.PI * (19.5 + (seedOffset % 3.5)) + seedOffset * 3.1) * bp.beta * 0.65;
-  const gamma = Math.sin(timeSec * 2 * Math.PI * Math.min(48, Math.max(32, proj.dominantFreqHz)) + seedOffset * 4.7) * bp.gamma * 0.45;
+  // True multi-band physiological composition phase-anchored to real Wilson-Cowan phase
+  const delta = Math.sin(timeSec * 2 * Math.PI * (1.8 + (seedOffset % 0.7)) + seedOffset + ph * 0.25) * bp.delta * 1.35;
+  const theta = Math.sin(timeSec * 2 * Math.PI * (6.1 + (seedOffset % 1.1)) + seedOffset * 1.7 + ph * 0.45) * bp.theta * 1.05;
+  const alpha = Math.sin(timeSec * 2 * Math.PI * (10.2 + (seedOffset % 0.9)) + seedOffset * 2.3 + ph * 0.6) * bp.alpha * 0.95;
+  const beta  = Math.sin(timeSec * 2 * Math.PI * (19.5 + (seedOffset % 3.5)) + seedOffset * 3.1 + ph * 0.8) * bp.beta * 0.65;
+  const gamma = Math.sin(timeSec * 2 * Math.PI * Math.min(48, Math.max(32, proj.dominantFreqHz)) + seedOffset * 4.7 + ph) * bp.gamma * 0.45;
 
   // Sleep spindle burst (12-14 Hz waxing/waning envelope) in NREM
   let spindle = 0;
   if (mode === "nrem") {
     const burstEnv = Math.pow(Math.max(0, Math.sin(timeSec * 0.8 + seedOffset * 0.4)), 12);
-    spindle = Math.sin(timeSec * 2 * Math.PI * 13.5 + seedOffset) * burstEnv * 0.45;
+    spindle = Math.sin(timeSec * 2 * Math.PI * 13.5 + seedOffset + ph) * burstEnv * 0.45;
+  }
+
+  // CA1 sharp-wave ripple envelope on temporal/parietal leads during NREM replay
+  let ripple = 0;
+  if (rippleActive && (proj.id.startsWith("T") || proj.id.startsWith("P"))) {
+    const rippleEnv = Math.pow(Math.max(0, Math.sin(timeSec * 1.6 + seedOffset)), 18);
+    ripple = Math.sin(timeSec * 2 * Math.PI * 64 + ph) * rippleEnv * 0.35;
   }
 
   // Pink-ish physiological micro-noise inversely related to phase coherence
   const desync = Math.max(0.08, 1 - proj.coherence);
   const microNoise = (Math.random() - 0.5) * 0.16 * desync;
 
-  return (delta + theta + alpha + beta + gamma + spindle) * ampScale + microNoise;
+  return (delta + theta + alpha + beta + gamma + spindle + ripple) * ampScale + microNoise;
 }

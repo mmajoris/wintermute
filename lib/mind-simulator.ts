@@ -121,29 +121,45 @@ function clamp(v: number, min = 0, max = 1) {
 }
 
 function buildOscillationSnapshot(now: string, t: number): BrainEvent {
+  const populations = WILSON_COWAN_POPULATIONS.map((p, idx) => {
+    const wave = Math.sin(t * 1.15 + idx * 0.47);
+    const amp = clamp(p.baseAmp + wave * 0.12 + (Math.random() - 0.5) * 0.06, 0.12, 0.95);
+    const freq = Math.max(0.8, p.baseHz + Math.sin(t * 0.8 + idx) * p.jitterHz);
+    const exc = clamp(p.baseE + wave * 0.09, 0.2, 0.92);
+    const inh = clamp(p.baseI + Math.cos(t * 0.7 + idx * 0.3) * 0.07, 0.2, 0.9);
+    const coh = clamp(0.58 + Math.sin(t * 0.65 + idx * 0.35) * 0.22, 0.2, 0.96);
+    const phase = ((t * 2.4 + idx * 0.35) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    return {
+      id: p.id,
+      amplitude: amp,
+      estimated_frequency_hz: freq,
+      excitatory: exc,
+      inhibitory: inh,
+      bound: coh > 0.56,
+      coherence: coh,
+      phase,
+      activation: clamp(amp * 0.85),
+      excitatory_synaptic: exc * 0.92,
+      inhibitory_synaptic: inh * 0.88,
+    };
+  });
+
   return {
     type: "oscillation_state",
     timestamp: now,
     global_coherence: clamp(0.68 + Math.sin(t * 1.1) * 0.14),
     mode: "waking",
     gamma_cycle: Math.floor(t * 40) % 1000,
-    populations: WILSON_COWAN_POPULATIONS.map((p, idx) => {
-      const wave = Math.sin(t * 1.15 + idx * 0.47);
-      const amp = clamp(p.baseAmp + wave * 0.12 + (Math.random() - 0.5) * 0.06, 0.12, 0.95);
-      const freq = Math.max(0.8, p.baseHz + Math.sin(t * 0.8 + idx) * p.jitterHz);
-      const exc = clamp(p.baseE + wave * 0.09, 0.2, 0.92);
-      const inh = clamp(p.baseI + Math.cos(t * 0.7 + idx * 0.3) * 0.07, 0.2, 0.9);
-      const coh = clamp(0.58 + Math.sin(t * 0.65 + idx * 0.35) * 0.22, 0.2, 0.96);
-      return {
-        id: p.id,
-        amplitude: amp,
-        estimated_frequency_hz: freq,
-        excitatory: exc,
-        inhibitory: inh,
-        bound: coh > 0.56,
-        coherence: coh,
-      };
-    }),
+    dominant_band: "alpha",
+    spindle_active: false,
+    ripple_active: false,
+    active_connections: [
+      { source: "dlpfc", target: "dacc", coherence: clamp(0.76 + Math.sin(t) * 0.12) },
+      { source: "mpfc", target: "pcc", coherence: clamp(0.72 + Math.cos(t * 0.8) * 0.12) },
+      { source: "hippocampus", target: "temporal_medial", coherence: clamp(0.69 + Math.sin(t * 0.7) * 0.1) },
+      { source: "anterior_insula", target: "dacc", coherence: clamp(0.66 + Math.cos(t * 1.1) * 0.12) },
+    ],
+    populations,
   };
 }
 
@@ -198,6 +214,7 @@ function emitInitialBurst() {
     timestamp: now,
     cortisol: 0.18,
     dopamine_tonic: 0.66,
+    dopamine_phasic: 0.14,
     serotonin: 0.74,
     norepinephrine_tonic: 0.42,
     norepinephrine_phasic: 0.22,
@@ -205,6 +222,13 @@ function emitInitialBurst() {
     acetylcholine: 0.64,
     oxytocin: 0.58,
     endorphin: 0.44,
+    orexin: 0.78,
+    histamine: 0.68,
+    melatonin: 0.08,
+    endocannabinoids: 0.46,
+    vasopressin: 0.34,
+    npy: 0.72,
+    wake_maintenance_drive: 0.76,
     source_region: "distributed_neuromodulatory_systems",
   });
 
@@ -826,6 +850,7 @@ export function startMindSimulation() {
         timestamp: now,
         cortisol: cort,
         dopamine_tonic: da,
+        dopamine_phasic: clamp(0.12 + Math.sin(t * 1.1) * 0.1, -0.2, 0.4),
         serotonin: ser,
         norepinephrine_tonic: neTonic,
         norepinephrine_phasic: Math.random() > 0.6 ? clamp(0.22 + Math.random() * 0.3) : 0.05,
@@ -833,6 +858,13 @@ export function startMindSimulation() {
         acetylcholine: ach,
         oxytocin: clamp(0.58 + Math.sin(t * 0.3) * 0.1),
         endorphin: clamp(0.45 + Math.cos(t * 0.45) * 0.08),
+        orexin: clamp(0.76 + Math.sin(t * 0.25) * 0.08),
+        histamine: clamp(0.66 + Math.cos(t * 0.3) * 0.08),
+        melatonin: clamp(0.08 + Math.sin(t * 0.15) * 0.03),
+        endocannabinoids: clamp(0.44 + Math.cos(t * 0.35) * 0.09),
+        vasopressin: clamp(0.32 + Math.sin(t * 0.2) * 0.07),
+        npy: clamp(0.71 + Math.cos(t * 0.22) * 0.06),
+        wake_maintenance_drive: clamp(0.74 + Math.sin(t * 0.25) * 0.08),
         source_region: "distributed_neuromodulatory_systems",
       });
 

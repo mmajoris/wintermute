@@ -8,7 +8,7 @@
  *
  * Usage:
  *   node scripts/simulate-brain.mjs                     # default: localhost:3000
- *   node scripts/simulate-brain.mjs --url https://nulltruth.com
+ *   node scripts/simulate-brain.mjs --url https://wintermute.fatal3rr.com
  *   node scripts/simulate-brain.mjs --mode burst         # intense activity burst
  *   node scripts/simulate-brain.mjs --mode idle          # quiet baseline hum
  *   node scripts/simulate-brain.mjs --mode full          # everything firing
